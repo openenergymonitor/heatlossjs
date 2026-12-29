@@ -1,5 +1,7 @@
 // Desktop version of heatlossjs: serves the web app to this computer only and shows it in a
-// window of its own, using a browser that is already installed.
+// window of its own. Built with -tags wails,purego (as build.sh does) the window is drawn by the
+// system's web view, see window_wails.go. Otherwise, or where there is no web view, it is a
+// browser's app window, see app_window.go.
 package main
 
 import (
@@ -119,6 +121,13 @@ func start(args []string) error {
 	return err
 }
 
+// A window of this program's own, in builds that have one (see window_wails.go): shows page,
+// a path on base, until the window is closed or done is closed
+var nativeWindow func(base, page string, done <-chan struct{}) error
+
+// Why this computer can't show that window, nil if it can
+var nativeWindowMissing = func() error { return nil }
+
 func baseURL(port int) string { return fmt.Sprintf("http://127.0.0.1:%d", port) }
 
 // file: the absolute path of a file to open a window on, or ""
@@ -127,8 +136,15 @@ func run(o options, file string) error {
 	base := baseURL(port)
 	page := floorplanURL(base, "")
 
+	native := nativeWindow != nil && !useDefault && !noBrowser
+	if native {
+		if err := nativeWindowMissing(); err != nil {
+			fmt.Println("heatlossjs can't open a window of its own, as " + err.Error() + ". It uses a browser instead.")
+			native = false
+		}
+	}
 	var app *appBrowser
-	if !useDefault && !noBrowser {
+	if !native && !useDefault && !noBrowser {
 		app = findAppBrowser()
 	}
 	alreadyRunning := false
@@ -162,6 +178,10 @@ func run(o options, file string) error {
 			page = floorplanURL(base, id)
 		} else {
 			fmt.Println("heatlossjs is already running at " + page)
+		}
+		if native {
+			// Another window on the heatlossjs that is running
+			return nativeWindow(base, strings.TrimPrefix(page, base), nil)
 		}
 		if app != nil {
 			if _, err := app.open(page); err != nil {
@@ -197,6 +217,15 @@ func run(o options, file string) error {
 
 	fmt.Printf("heatlossjs %s is running at %s\n\n", version, page)
 	var window *os.Process
+	if native {
+		fmt.Println("It stops when you close its window, or press Ctrl+C here.")
+		// It has to have the main thread, so it waits here
+		err := nativeWindow(base, strings.TrimPrefix(page, base), done)
+		stop()
+		if err != nil {
+			return err
+		}
+	}
 	if app != nil {
 		if cmd, err := app.open(page); err == nil {
 			window = cmd.Process
@@ -213,7 +242,7 @@ func run(o options, file string) error {
 			app = nil
 		}
 	}
-	if app == nil {
+	if app == nil && !native {
 		fmt.Println("Keep this open while you use it. To stop, press Ctrl+C.")
 		if !noBrowser {
 			showInDefault()

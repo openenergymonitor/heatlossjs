@@ -26,7 +26,10 @@ func install() error {
 		data = filepath.Join(home, ".local", "share")
 	}
 	iconPath := filepath.Join(data, "icons", "hicolor", "512x512", "apps", "heatlossjs.png")
-	entryPath := filepath.Join(data, "applications", "heatlossjs.desktop")
+	// Named after the application's id, which Wayland finds it by
+	entryPath := filepath.Join(data, "applications", appID+".desktop")
+	// As earlier versions named it
+	os.Remove(filepath.Join(data, "applications", "heatlossjs.desktop"))
 	// Quoting of the desktop entry specification: for the command, then for the file
 	quoted := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`, `%`, `%%`).Replace(exe)
 	entry := "[Desktop Entry]\nType=Application\nName=heatlossjs\nComment=Room by room heat loss calculator\n" +

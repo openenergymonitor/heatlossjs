@@ -9,9 +9,11 @@ mkdir -p "$dist"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# With a window of its own (window_wails.go), and without cgo, so that one computer can build
+# for all: on Linux and macOS, Wails's purego backend loads the web view when it starts
 build() { # os arch output [linker flags]
     echo "$1 $2"
-    CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -ldflags "-s -w -X main.version=$version ${4:-}" -o "$3" ./desktop
+    CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -tags wails,purego -ldflags "-s -w -X main.version=$version ${4:-}" -o "$3" ./desktop
 }
 
 pack() { # name folder file

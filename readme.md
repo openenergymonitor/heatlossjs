@@ -51,11 +51,13 @@ The Ventilation section selects how ventilation heat loss is calculated:
 
 ## Desktop version
 
-[desktop/](desktop/) is a small Go program with the web app built in. It serves the app to your own computer and shows it in a window of its own, using Chrome, Edge, Brave or Chromium if one is installed, and otherwise a tab in the default browser. Only the similar systems search needs the internet.
+[desktop/](desktop/) is a small Go program with the web app built in, about 8 MB to download. It serves the app to your own computer and shows it in a window of its own, drawn by the web view that comes with the system (with [Wails](https://wails.io)), in which the floor plan's toolbar is the title bar. Where there is no web view it uses Chrome, Edge, Brave or Chromium if one is installed, and otherwise a tab in the default browser. Only the similar systems search needs the internet.
 
 ### Linux
 
 Build it from this repository. You need git and [Go](https://go.dev/dl/) 1.26 or later (check with `go version`). It downloads the exact version that the project needs if yours is older.
+
+The window needs GTK 4 and WebKitGTK 6.0, which recent desktops have. If yours does not, on Debian and Ubuntu: `sudo apt install libwebkitgtk-6.0-4`. Without them it opens in a browser instead.
 
 1. Get the code:
 
@@ -65,7 +67,9 @@ Build it from this repository. You need git and [Go](https://go.dev/dl/) 1.26 or
 2. Build the program and put it in `~/.local/bin`:
 
        mkdir -p ~/.local/bin
-       go build -o ~/.local/bin/heatlossjs ./desktop
+       CGO_ENABLED=0 go build -tags wails,purego -o ~/.local/bin/heatlossjs ./desktop
+
+   Without `-tags wails,purego` it shows the app in a browser's window, as above.
 
 3. Run it:
 
@@ -79,7 +83,7 @@ Build it from this repository. You need git and [Go](https://go.dev/dl/) 1.26 or
 
 To update, run `git pull` in the `heatlossjs` folder and repeat step 2.
 
-To try it without installing, or while changing the code, use `go run ./desktop` in the `heatlossjs` folder. The pages are built into the program, so stop it and run it again to see changes to them.
+To try it without installing, or while changing the code, use `CGO_ENABLED=0 go run -tags wails,purego ./desktop` in the `heatlossjs` folder. The pages are built into the program, so stop it and run it again to see changes to them.
 
 If you have a ready built download instead (`heatlossjs-linux-x86_64.tar.gz`, or `heatlossjs-linux-arm64.tar.gz` for ARM), it does not need Go. In the folder it is in:
 
@@ -92,11 +96,11 @@ Unpack the download for Apple silicon or Intel and open `heatlossjs`. As with ot
 
 ### Windows
 
-Run `heatlossjs-windows.exe`.
+Run `heatlossjs-windows.exe`. The window uses WebView2, which Windows 10 and 11 have.
 
 ### Using it
 
-On Linux and Windows it stops when its window is closed. In a browser tab, stop it from the terminal, or the page that opens if there is none. The downloads are not from an identified developer, so macOS and Windows will ask for confirmation the first time. Plans are autosaved separately from those in your normal browser, use *Save* to keep a copy as a file and *Open* to move one across. `-browser` uses the default browser instead.
+On Linux and Windows it stops when its window is closed. In a browser tab, stop it from the terminal, or the page that opens if there is none. The downloads are not from an identified developer, so macOS and Windows will ask for confirmation the first time. Plans are autosaved separately from those in your normal browser, use *Save* to keep a copy as a file and *Open* to move one across. `-browser` uses the default browser instead. Versions before the window of its own kept their autosaved plan in a browser's window: to carry on with it, open it once with the old version and *Save* it.
 
 ### Working on a file, with an AI agent or other programs
 
@@ -122,7 +126,7 @@ In a clone of this repository, keep your own houses in a `projects/` folder: git
 
 On macOS and Windows the command is the full path to the program, `heatlossjs.app/Contents/MacOS/heatlossjs` or `heatlossjs-windows.exe`.
 
-To build the downloads for all systems into desktop/dist, with Go 1.26 or later: `desktop/build.sh`. Build the macOS ones on a Mac if they are for others, as they need signing there. Pushing a version tag builds them on GitHub and adds them to a draft release. New files that the pages use have to be added to [embed.go](embed.go).
+To build the downloads for all systems into desktop/dist, with Go 1.26 or later: `desktop/build.sh`. They build without cgo, so one computer can build them all. Build the macOS ones on a Mac if they are for others, as they need signing there. Pushing a version tag builds them on GitHub and adds them to a draft release. New files that the pages use have to be added to [embed.go](embed.go).
 
 ## Install on a web server
 

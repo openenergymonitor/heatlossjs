@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+// The application's id on Linux: Wayland finds the applications menu entry by it (see
+// install_linux.go), for the Wails window. Its class on X11, and a browser window's, is heatlossjs.
+const appID = "org.openenergymonitor.heatlossjs"
+
 // A browser that can show a page in a window of its own, without tabs or an address bar
 type appBrowser struct {
 	path    string

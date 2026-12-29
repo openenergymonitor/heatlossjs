@@ -1,0 +1,33 @@
+/* Added to the floor plan in the Wails window only (window_wails.go): its top bar is the title
+   bar, in one row and as high as the window's buttons. The gaps between the controls move the
+   window. "body" so that these come before floorplan.css. */
+body .fp-top {
+  --wails-draggable: drag;
+  user-select: none;
+  flex-wrap: nowrap;
+  height: 48px;
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+body .fp-top * { --wails-draggable: none; }
+body .fp-top .fp-brand, body .fp-top .fp-brand * { --wails-draggable: drag; }
+body .fp-top .fp-brand, body .fp-top .fp-file { white-space: nowrap; }
+
+/* Room for the window's buttons: macOS's on the left, ours on the right elsewhere */
+body.hl-mac .fp-top { padding-left: 84px; }
+body.hl-buttons .fp-top { padding-right: calc(138px + 14px); }
+
+.hl-window-buttons { position: fixed; top: 0; right: 0; height: 48px; display: flex; z-index: 10000; }
+.hl-window-buttons button {
+  width: 46px; height: 48px; border: 0; border-radius: 0; margin: 0; padding: 0;
+  background: transparent; color: #1f2933; display: flex; align-items: center; justify-content: center;
+}
+.hl-window-buttons button:hover { background: rgba(0, 0, 0, 0.07); }
+.hl-window-buttons button.hl-close:hover { background: #e81123; color: #fff; }
+.hl-window-buttons svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1; }
+
+/* As the window narrows: the keys, then the tools' names */
+@media (max-width: 1640px) { body .fp-tool kbd { display: none; } }
+@media (max-width: 1340px) { body .fp-tool-label { display: none; } }
+@media (max-width: 1180px) { body .fp-brand span { display: none; } }
