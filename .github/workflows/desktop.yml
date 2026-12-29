@@ -1,10 +1,10 @@
-# Desktop downloads, on the run's page for each push to master. On a version tag they also go
-# on a draft release, to check before publishing.
+# Tests on each push to master. The desktop downloads are built for the stable branch, on the
+# run's page, and for a version tag, on a draft release to check before publishing.
 name: Desktop version
 
 on:
   push:
-    branches: [master]
+    branches: [master, stable]
     tags: ['[0-9]*', 'v[0-9]*']
   workflow_dispatch:
 
@@ -34,6 +34,7 @@ jobs:
 
   build:
     needs: test
+    if: github.ref == 'refs/heads/stable' || github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
     # The macOS downloads are left out until they are built on macOS again, as they need signing
     # there: runs-on: macos-latest, without MACOS
     runs-on: ubuntu-latest

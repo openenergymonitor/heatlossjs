@@ -133,7 +133,7 @@ In a clone of this repository, keep your own houses in a `projects/` folder: git
 
 On Windows the command is the full path to the program, `heatlossjs-windows.exe`.
 
-To build the downloads for all systems into desktop/dist, with Go 1.26 or later: `desktop/build.sh`. They build without cgo, so one computer can build them all. Build the macOS ones on a Mac if they are for others, as they need signing there. Each push to master builds the Linux and Windows ones on GitHub, and a version tag also adds them to a draft release. The macOS ones are left out there for now (`MACOS=no`), as GitHub's macOS runners were too busy to start. New files that the pages use have to be added to [embed.go](embed.go).
+To build the downloads for all systems into desktop/dist, with Go 1.26 or later: `desktop/build.sh`. They build without cgo, so one computer can build them all. Build the macOS ones on a Mac if they are for others, as they need signing there. On GitHub each push to master is tested, and the Linux and Windows downloads are built for the `stable` branch, and for a version tag, which adds them to a draft release. The macOS ones are left out there for now (`MACOS=no`), as GitHub's macOS runners were too busy to start. New files that the pages use have to be added to [embed.go](embed.go).
 
 ## Install on a web server
 
