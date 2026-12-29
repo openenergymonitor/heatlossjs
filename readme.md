@@ -2,7 +2,7 @@
 
 An open source room by room heat loss calculator. Draw a floor plan, see the heat loss of each room and size the radiators for a heat pump.
 
-![Floor plan builder](heatlossjs2D.png)
+![Floor plan builder](heatlossjs2D.webp)
 
 - **[Floor plan builder](#floor-plan-builder)**: draw rooms, windows, doors and radiators, with the heat loss shown on the plan.
 - **[Cooling](#cooling)**: summer temperatures room by room, and the cooling each room needs, hour by hour through a year of weather.
