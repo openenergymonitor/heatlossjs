@@ -128,6 +128,9 @@ var nativeWindow func(base, page string, done <-chan struct{}) error
 // Why this computer can't show that window, nil if it can
 var nativeWindowMissing = func() error { return nil }
 
+// Another such window, while nativeWindow is showing one, for the commands that follow
+var nativeWindowMore func(page string) bool
+
 func baseURL(port int) string { return fmt.Sprintf("http://127.0.0.1:%d", port) }
 
 // file: the absolute path of a file to open a window on, or ""
@@ -170,7 +173,19 @@ func run(o options, file string) error {
 		if running != version {
 			return fmt.Errorf("heatlossjs %s is already running. Close it first to use this version, %s.", running, version)
 		}
-		if file != "" {
+		if native {
+			// A window from the heatlossjs that is running, so that this command returns
+			reply, err := showInRunning(base, port, file)
+			if err != nil {
+				return err
+			}
+			if reply.Shown {
+				return nil
+			}
+			// It shows its pages in a browser
+			page = floorplanURL(base, reply.ID)
+			app = findAppBrowser()
+		} else if file != "" {
 			id, err := openInRunning(base, port, file)
 			if err != nil {
 				return err
@@ -178,10 +193,6 @@ func run(o options, file string) error {
 			page = floorplanURL(base, id)
 		} else {
 			fmt.Println("heatlossjs is already running at " + page)
-		}
-		if native {
-			// Another window on the heatlossjs that is running
-			return nativeWindow(base, strings.TrimPrefix(page, base), nil)
 		}
 		if app != nil {
 			if _, err := app.open(page); err != nil {
@@ -201,6 +212,9 @@ func run(o options, file string) error {
 	}
 	if file != "" {
 		page = floorplanURL(base, live.add(file))
+	}
+	if native {
+		live.show = nativeWindowMore
 	}
 
 	done := make(chan struct{})
@@ -335,6 +349,7 @@ func handler(base string, live *liveFiles, stop func()) http.Handler {
 		io.WriteString(w, heatlossjs.License)
 	})
 	mux.HandleFunc(openPath, live.serveOpen)
+	mux.HandleFunc(windowPath, live.serveWindow)
 	mux.HandleFunc(filePath, live.serveFile)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// so that a new version's files are used straight away

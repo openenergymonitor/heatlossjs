@@ -21,6 +21,7 @@ import (
 
 const filePath = "/desktop-file"
 const openPath = "/desktop-open"
+const windowPath = "/desktop-window"
 const maxFileSize = 50 << 20
 
 // The files that windows are open on, see floorplan/live_file.js. A window knows its file by a
@@ -29,6 +30,9 @@ type liveFiles struct {
 	mu    sync.Mutex
 	byID  map[string]string // id: path
 	token string            // of the user who started heatlossjs, to open more files
+	// Opens a window of this program's own on a page, false if it can't: nil, or false, where
+	// this program shows its pages in a browser
+	show func(page string) bool
 }
 
 func newID() string {
@@ -152,10 +156,42 @@ func replaceFile(path string, data []byte) error {
 }
 
 // Opens another file, for a second heatlossjs started by the same user
-func (l *liveFiles) serveOpen(w http.ResponseWriter, r *http.Request) {
+// Whether a request is from another heatlossjs command of the user who started this one
+func (l *liveFiles) fromUser(w http.ResponseWriter, r *http.Request) bool {
 	token := []byte(r.Header.Get("X-Heatlossjs-Token"))
 	if r.Method != http.MethodPost || subtle.ConstantTimeCompare(token, []byte(l.token)) != 1 {
 		http.Error(w, "Not allowed", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
+type windowReply struct {
+	ID    string `json:"id"`    // of the file, "" for none
+	Shown bool   `json:"shown"` // false if this program shows pages in a browser
+}
+
+// A window on a file, or on the floor plan if no file is given, for another heatlossjs
+// command: so that it can return straight away, rather than keep a window of its own open
+func (l *liveFiles) serveWindow(w http.ResponseWriter, r *http.Request) {
+	if !l.fromUser(w, r) {
+		return
+	}
+	path, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+	if err != nil || len(path) > 0 && !filepath.IsAbs(string(path)) {
+		http.Error(w, "Not a path", http.StatusBadRequest)
+		return
+	}
+	var reply windowReply
+	if len(path) > 0 {
+		reply.ID = l.add(string(path))
+	}
+	reply.Shown = l.show != nil && l.show(floorplanURL("", reply.ID))
+	json.NewEncoder(w).Encode(reply)
+}
+
+func (l *liveFiles) serveOpen(w http.ResponseWriter, r *http.Request) {
+	if !l.fromUser(w, r) {
 		return
 	}
 	path, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
@@ -186,30 +222,46 @@ func (l *liveFiles) saveToken(port int) error {
 
 // The id for a file in the heatlossjs that is already running
 func openInRunning(base string, port int, path string) (string, error) {
+	body, err := askRunning(base, port, openPath, path)
+	return string(body), err
+}
+
+// Asks the heatlossjs that is already running for a window on a file, or on the floor plan if
+// path is ""
+func showInRunning(base string, port int, path string) (windowReply, error) {
+	var reply windowReply
+	body, err := askRunning(base, port, windowPath, path)
+	if err == nil {
+		err = json.Unmarshal(body, &reply)
+	}
+	return reply, err
+}
+
+func askRunning(base string, port int, endpoint, path string) ([]byte, error) {
 	name, err := tokenFile(port)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	token, err := os.ReadFile(name)
 	if err != nil {
-		return "", fmt.Errorf("heatlossjs is already running, but not for this user: %w", err)
+		return nil, fmt.Errorf("heatlossjs is already running, but not for this user: %w", err)
 	}
-	request, err := http.NewRequest(http.MethodPost, base+openPath, strings.NewReader(path))
+	request, err := http.NewRequest(http.MethodPost, base+endpoint, strings.NewReader(path))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	request.Header.Set("X-Heatlossjs-Token", string(token))
 	client := http.Client{Timeout: 5 * time.Second}
 	r, err := client.Do(request)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer r.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(r.Body, 200))
 	if err == nil && r.StatusCode != http.StatusOK {
 		err = fmt.Errorf("could not open the file in the heatlossjs that is already running: %s", body)
 	}
-	return string(body), err
+	return body, err
 }
 
 func floorplanURL(base, id string) string {

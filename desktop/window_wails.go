@@ -14,6 +14,7 @@ import (
 	"net/url"
 	goruntime "runtime"
 	"strings"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -30,6 +31,21 @@ var windowJS string
 func init() {
 	nativeWindow = runWailsWindow
 	nativeWindowMissing = webviewMissing
+	nativeWindowMore = anotherWindow
+}
+
+// The application while its windows are open, and the address of the pages
+var running atomic.Pointer[application.App]
+var runningBase string
+
+// Another window on page, a path on this program's server, false if there is no application
+func anotherWindow(page string) bool {
+	app := running.Load()
+	if app == nil {
+		return false
+	}
+	openWindow(app, runningBase, page, true)
+	return true
 }
 
 func runWailsWindow(base, page string, done <-chan struct{}) error {
@@ -76,6 +92,9 @@ func runWailsWindow(base, page string, done <-chan struct{}) error {
 		Mac:   application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
 	openWindow(app, base, page, true)
+	runningBase = base
+	running.Store(app)
+	defer running.Store(nil)
 	if done != nil {
 		go func() { <-done; app.Quit() }()
 	}
