@@ -229,6 +229,73 @@ func TestAccess(t *testing.T) {
 	}
 }
 
+// The file menu's dialogs, with the user's answers made up
+func TestDialog(t *testing.T) {
+	live := newLiveFiles()
+	s := newServer(live)
+	defer s.Close()
+	existing := writeTemp(t, smallHouse)
+	answer, asked := "", ""
+	call := func(kind, name, body, origin string) (int, fileReply) {
+		t.Helper()
+		r, _ := http.NewRequest("POST", s.URL+dialogPath+"?kind="+kind+"&name="+url.QueryEscape(name), strings.NewReader(body))
+		r.Header.Set("Origin", origin)
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var f fileReply
+		json.NewDecoder(res.Body).Decode(&f)
+		return res.StatusCode, f
+	}
+	has := func() string { _, body := get(t, s.URL+dialogPath); return body }
+
+	if body := has(); body != `{"dialogs":false}` {
+		t.Errorf("without dialogs: %s", body)
+	}
+	if status, _ := call("open", "", "", s.URL); status != 501 {
+		t.Errorf("open without dialogs: %d", status)
+	}
+	live.dialog = func(save bool, name string) (string, error) {
+		asked = name
+		return answer, nil
+	}
+	if body := has(); body != `{"dialogs":true}` {
+		t.Errorf("with dialogs: %s", body)
+	}
+	if status, _ := call("open", "", "", "http://example.com"); status != 403 {
+		t.Errorf("from another site: %d", status)
+	}
+	if status, f := call("open", "", "", s.URL); status != 200 || f.ID != "" {
+		t.Errorf("cancelled: %d %+v", status, f)
+	}
+	answer = existing
+	status, opened := call("open", "", "", s.URL)
+	if status != 200 || opened.Name != "house.json" || opened.ID != live.add(existing) {
+		t.Errorf("open: %d %+v", status, opened)
+	}
+
+	// Save as: a new file, given .json
+	answer = filepath.Join(filepath.Dir(existing), "copy")
+	status, saved := call("save", "../My house.json", `{"a": 1}`, s.URL)
+	data, _ := os.ReadFile(answer + ".json")
+	if status != 200 || saved.Name != "copy.json" || saved.Version != hash([]byte(`{"a": 1}`)) || string(data) != `{"a": 1}` || asked != "My house.json" {
+		t.Errorf("save as: %d %+v %q, suggested %q", status, saved, data, asked)
+	}
+	// Over a file, which a window then has
+	answer = existing
+	if status, f := call("save", "", `{"b": 2}`, s.URL); status != 200 || f.ID != opened.ID {
+		t.Errorf("save over: %d %+v", status, f)
+	}
+	if data, _ := os.ReadFile(existing); string(data) != `{"b": 2}` {
+		t.Errorf("saved over: %s", data)
+	}
+	if status, _ := call("save", "", `{"cut off": `, s.URL); status != 400 {
+		t.Errorf("invalid JSON: %d", status)
+	}
+}
+
 // Four rooms around a chimney breast, in an L shaped building so that it also has a corner outdoors
 const chimneyHouse = `{"floorplan": {
 	"levels": [{"id": "L1", "name": "Ground floor", "height": 2.4}],

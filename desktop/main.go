@@ -131,6 +131,10 @@ var nativeWindowMissing = func() error { return nil }
 // Another such window, while nativeWindow is showing one, for the commands that follow
 var nativeWindowMore func(page string) bool
 
+// The system's dialog for a file to open, or where to save one, while nativeWindow is showing
+// a window, see liveFiles.dialog
+var nativeDialog func(save bool, name string) (string, error)
+
 func baseURL(port int) string { return fmt.Sprintf("http://127.0.0.1:%d", port) }
 
 // file: the absolute path of a file to open a window on, or ""
@@ -215,6 +219,7 @@ func run(o options, file string) error {
 	}
 	if native {
 		live.show = nativeWindowMore
+		live.dialog = nativeDialog
 	}
 
 	done := make(chan struct{})
@@ -351,6 +356,7 @@ func handler(base string, live *liveFiles, stop func()) http.Handler {
 	mux.HandleFunc(openPath, live.serveOpen)
 	mux.HandleFunc(windowPath, live.serveWindow)
 	mux.HandleFunc(filePath, live.serveFile)
+	mux.HandleFunc(dialogPath, live.serveDialog(base))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// so that a new version's files are used straight away
 		w.Header().Set("Cache-Control", "no-cache")

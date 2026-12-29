@@ -27,6 +27,8 @@ Draw the building and its heat loss is worked out as you go. Use the [desktop ve
 - With EN 12831 ventilation, emitters can be sized on the zone or the room heat losses. Sized on the zone value, *flow temperature uplift* shows how much higher the flow temperature has to be to cover every room's own (higher) heat loss, and which room sets it.
 - *Results > Similar systems* finds monitored systems on [heatpumpmonitor.org](https://heatpumpmonitor.org) that were measured to need about the same heat and flow temperature as the design, with their measured SPF. The browser reads the public data directly from heatpumpmonitor.org; only system ids are requested, nothing about the design is sent.
 
+*File* has *New*, *Open*, *Save* and *Save as* (Ctrl+N where the browser allows it, Ctrl+O, Ctrl+S and Ctrl+Shift+S). Beside it are the plan's name and *Saved*, or a *Save* button when there are changes since it was last opened or saved. In a browser the plan is kept in the browser as you go, *Open* reads a file you choose and *Save* downloads one. In the [desktop version](#desktop-version) they open and save files on your computer with the system's dialogs, as other programs do.
+
 Saved files are standard heatlossjs json with the plan stored under a `floorplan` key, so they open in both tools. *Table view* opens the generated calculation in the original [table interface](#table-interface).
 
 ## Cooling
@@ -100,13 +102,13 @@ Run `heatlossjs-windows.exe`. The window uses WebView2, which Windows 10 and 11 
 
 ### Using it
 
-On Linux and Windows it stops when its window is closed. In a browser tab, stop it from the terminal, or the page that opens if there is none. The downloads are not from an identified developer, so macOS and Windows will ask for confirmation the first time. Plans are autosaved separately from those in your normal browser, use *Save* to keep a copy as a file and *Open* to move one across. `-browser` uses the default browser instead. Versions before the window of its own kept their autosaved plan in a browser's window: to carry on with it, open it once with the old version and *Save* it.
+On Linux and Windows it stops when its window is closed. In a browser tab, stop it from the terminal, or the page that opens if there is none. The downloads are not from an identified developer, so macOS and Windows will ask for confirmation the first time. *File* opens and saves plans on your computer with the system's dialogs. The window says when there are changes that are not saved, and asks before closing on them. *Save automatically* in *File* saves each change as it is made. A plan that has not been saved to a file yet is kept as you go, separately from those in your normal browser. In a browser's window, as with `-browser` or where there is no web view, *Open* and *Save* work as on the website. `-browser` uses the default browser instead. Versions before the window of its own kept their autosaved plan in a browser's window: to carry on with it, open it once with the old version and *Save* it.
 
 ### Working on a file, with an AI agent or other programs
 
 To design a house with an agent such as Claude Code, start it in a folder with your drawings and ask, for example: *Run `heatlossjs guide`, then work out the heat loss of this house from the drawings.* The guide tells it how to go about it, the file format, what to ask you and to keep a list of its assumptions.
 
-`heatlossjs house.json` opens a window on a file. Changes made in the window are saved to the file, and changes made to the file by another program show in the window straight away, so you can design by talking to an agent such as Claude Code and see and adjust the plan as it goes. If both change it at the same time you are asked which version to keep. Undo works on changes from either side.
+`heatlossjs house.json` opens a window on a file, as does *File > Open*. Changes made to the file by another program show in the window straight away, so you can design by talking to an agent such as Claude Code and see and adjust the plan as it goes. Your changes in the window go to the file when you save them, or as you make them with *Save automatically*, which suits working with an agent best, as it then sees them. If the file is changed while you have changes that are not saved, you are asked which version to keep. Undo works on changes from either side.
 
     heatlossjs new house.json           make a file with an empty plan
     heatlossjs house.json               open a window on it, and return
@@ -116,7 +118,7 @@ To design a house with an agent such as Claude Code, start it in a folder with y
     heatlossjs guide                    instructions for AI agents
     heatlossjs image house.json         picture of every floor, to house-plan.png
 
-`calc` uses the same calculation as the web app. These files hold only the plan, under a `floorplan` key: a file from *Save* also has the generated calculation, which is removed at the first change. Use *Save a copy* for a file that opens in the table view.
+`calc` uses the same calculation as the web app. These files hold only the plan, under a `floorplan` key: a file saved from the website also has the generated calculation, which is removed at the first save. *Table view* opens the plan in the table view.
 
 `image` needs no browser or screen. It shows the rooms with their heat loss over a grid of the coordinates in the file, so an agent can check its work against the drawings. `-floor "Ground floor"` gives one floor in more detail and `-edges` shows the edge numbers that wall settings go by.
 

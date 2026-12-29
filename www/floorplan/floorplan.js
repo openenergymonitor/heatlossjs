@@ -4,6 +4,8 @@
 // =========================================
 var M = floorplan_model;
 var STORAGE_KEY = "heatlossjs_floorplan";
+var DOC_KEY = "heatlossjs_floorplan_doc";        // { name, saved } of the plan in STORAGE_KEY, see the file menu
+var AUTOSAVE_KEY = "heatlossjs_floorplan_autosave";
 var EXAMPLE = "examples/heatlossjs_near_passivhaus_18Dec0906.json";
 
 // calculate() in calc.js works on this global
@@ -40,6 +42,22 @@ function fetch_example() {
     }).then(plan_file.read);
 }
 
+function load_saved_doc() {
+    try { return JSON.parse(localStorage.getItem(DOC_KEY)) || null; } catch (e) { return null; }
+}
+
+// To tell if the plan is the one that was saved, without keeping a second copy of it
+function text_hash(s) {
+    var h = 5381;
+    for (var i = 0; i<s.length; i++) h = (h*33 ^ s.charCodeAt(i)) | 0;
+    return s.length+":"+(h>>>0).toString(36);
+}
+
+// To the desktop version's window, see desktop/wails_window.js. Nothing in a browser.
+function tell_window(message) {
+    if (window.heatlossjs_send) window.heatlossjs_send(message);
+}
+
 function download_data(filename, data) {
     var blob = new Blob([data], {type: 'application/json'});
     var elem = window.document.createElement('a');
@@ -66,7 +84,7 @@ var SPLIT_CURSOR = 'url("data:image/svg+xml,' + encodeURIComponent(
     '<path d="'+ICONS.split+'" stroke="#fff" stroke-width="4"/><path d="'+ICONS.split+'" stroke="#1f2933" stroke-width="1.8"/></svg>') +
     '") 12 12, crosshair';
 
-// Desktop version: the file this window is on, see live_file.js
+// Desktop version: the file this window is on, see live_file.js. Open and Save as change it.
 var live_id = new URLSearchParams(window.location.search).get("file");
 var live = null;
 var live_contents = null;   // as last read, for what it has besides the plan
@@ -96,6 +114,16 @@ var app = Vue.createApp({
         calc: null,
         hidden_walls: [],   // outside walls that are closed in, see wall_check.js
         file: live_id ? { name: "", state: "saving", message: "" } : null,
+        // The file menu. Where there are the desktop version's dialogs, the plan is saved to and
+        // opened from files on this computer, see live_file.js. Elsewhere Open reads a file that
+        // is chosen and Save downloads one, and the plan is kept in the browser as it is edited.
+        dialogs: false,
+        file_menu: false,
+        // name: of the file last opened or saved, saved: text_hash() of the plan then
+        doc: live_id ? { name: "", saved: null } : Object.assign({ name: "", saved: null }, saved_plan && load_saved_doc()),
+        autosave: (function() { try { return localStorage.getItem(AUTOSAVE_KEY)=="1"; } catch (e) { return false; } })(),
+        // { message, then }: asks whether to save first, see ask_save
+        ask: null,
         tab: 'details',
         has_cooling: !!cooling,
         cooling_paint: null,    // what the cooling tab shows on the plan
@@ -147,6 +175,25 @@ var app = Vue.createApp({
     }; },
 
     computed: {
+        // Whether there are changes since the plan was last opened or saved
+        dirty: function() {
+            var s = this.history[this.history_index];
+            return s!==undefined && text_hash(s)!==this.doc.saved;
+        },
+        doc_name: function() {
+            return (this.file ? this.file.name : this.doc.name) || "Untitled";
+        },
+        save_state: function() {
+            if (this.file && ['saving','conflict','error'].indexOf(this.file.state)!=-1) return this.file.state;
+            return this.dirty ? 'unsaved' : 'saved';
+        },
+        // Whether Save puts the plan in a file on this computer, rather than a download
+        saves_to_file: function() { return !!this.file || this.dialogs; },
+        window_title: function() {
+            return (this.dirty ? "\u25CF " : "")+this.doc_name+" - HeatLoss.js";
+        },
+        // Changes only here: in a file window, or in a browser, where they are not kept as they are made
+        close_check: function() { return !!this.file && (this.dirty || this.save_state=='saving'); },
         level: function() {
             var id = this.level_id;
             return this.plan.levels.filter(function(l){ return l.id==id; })[0] || this.plan.levels[0];
@@ -508,6 +555,9 @@ var app = Vue.createApp({
     },
 
     watch: {
+        window_title: function(t) { document.title = t; },
+        // The window asks before it closes on changes that would be lost, see heatlossjs_close
+        close_check: function(on) { tell_window("hl-unsaved:"+(on ? "1" : "0")); },
         analysis: function() {
             // the plan changed under the solver, start again from the new plan
             if (this.solver.running) this.stop_solver(false);
@@ -516,12 +566,27 @@ var app = Vue.createApp({
     },
 
     mounted: function() {
-        // The desktop version answers this, a web server does not
+        var self = this;
+        // The desktop version answers these, a web server does not
         if (!live_id && window.fetch) fetch("desktop-version", { cache: "no-store" })
             .then(function(r) { return r.ok ? r.text() : ""; })
             .then(function(text) { if (text.indexOf("heatlossjs desktop ")==0) self.intro_local = true; })
             .catch(function() {});
-        var self = this;
+        if (window.fetch && location.protocol!='file:') fetch("desktop-dialog", { cache: "no-store" })
+            .then(function(r) { return r.ok ? r.json() : {}; })
+            .then(function(d) { if (d.dialogs===true) self.dialogs = true; })
+            .catch(function() {});
+        // From the desktop version's window, when it is closed with changes that are not saved.
+        // Its close button asks first whether there are, other ways of closing it ask the window.
+        window.heatlossjs_close_check = function() { return self.close_check; };
+        window.heatlossjs_close = function() {
+            self.file_menu = false;
+            self.ask_save("Close the window", function() { tell_window("hl-close-now"); });
+        };
+        window.addEventListener('mousedown', function(e) {
+            if (self.file_menu && !(e.target.closest && e.target.closest('.fp-menu-wrap'))) self.file_menu = false;
+        });
+        window.addEventListener('beforeunload', function(e) { if (self.file && self.dirty) e.preventDefault(); });
         this.level_id = this.plan.levels[0].id;
         this.resize();
         if (window.ResizeObserver) {
@@ -533,22 +598,14 @@ var app = Vue.createApp({
             if (e.code=='Space') self.space_down = false;
         });
         this.reset_history();
+        // A first visit's example, or a new plan, has nothing to save yet, nor a file not read yet
+        if (live_id || !saved_plan) this.mark_saved();
+        document.title = this.window_title;
         this.$nextTick(function() {
             self.fit();
             self.run_calc();
         });
-        if (live_id) {
-            live = live_file(live_id, {
-                load: function(contents, first) { self.load_file(contents, first); },
-                busy: function() {
-                    return !!self.drag || self.solver.running || JSON.stringify(self.plan)!==self.history[self.history_index];
-                },
-                status: function(f) {
-                    if (JSON.stringify(f)!=JSON.stringify(self.file)) self.file = f;
-                    document.title = f.name+" - HeatLoss.js";
-                }
-            });
-        }
+        if (live_id) this.attach_file(live_id, null);
     },
 
     methods: {
@@ -1065,9 +1122,10 @@ var app = Vue.createApp({
             this.save_local(s);
             this.schedule_calc();
         },
+        // As the plan is edited: kept in the browser, or with "Save automatically" saved to the file
         save_local: function(s) {
             if (live_id) {
-                if (live) live.save(plan_file.write(JSON.parse(s || JSON.stringify(this.plan)), live_contents));
+                if (live && this.autosave) this.save_to_file(s);
                 return;
             }
             try { localStorage.setItem(STORAGE_KEY, s || JSON.stringify(this.plan)); } catch (e) {}
@@ -1088,19 +1146,29 @@ var app = Vue.createApp({
         },
         // New contents of the live file. Goes in the history, so that undo also works on changes
         // made by other programs.
+        // From the file: first, when the window is put on it
         load_file: function(contents, first) {
             var plan = plan_file.read(M.clone(contents));
             live_contents = contents;
-            this.show_plan(plan);
             if (first) {
+                if (cooling) cooling.reset();
+                this.plan = plan;
+                this.level_id = plan.levels[0].id;
+                this.sel = null;
+                this.multi = [];
+                this.tool = 'select';
+                this.show_intro = false;
                 this.reset_history();
+                this.mark_saved();
                 var self = this;
                 this.$nextTick(function(){ self.fit(); });
             } else {
+                this.show_plan(plan);
                 this.history = this.history.slice(0, this.history_index+1);
                 this.history.push(JSON.stringify(this.plan));
                 if (this.history.length>200) this.history.shift();
                 this.history_index = this.history.length-1;
+                this.mark_saved();
             }
             this.schedule_calc();
         },
@@ -1719,6 +1787,23 @@ var app = Vue.createApp({
         // Keyboard
         // ------------------------------------------------------------------
         on_key: function(e) {
+            // The file menu's keys, also while typing in a field
+            var key = (e.key||"").toLowerCase();
+            if ((e.ctrlKey || e.metaKey) && !e.altKey && ['n','o','s'].indexOf(key)!=-1) {
+                e.preventDefault();
+                if (this.ask) return;
+                this.file_menu = false;
+                if (key=='n') this.file_new();
+                else if (key=='o') this.file_open();
+                else if (e.shiftKey) this.file_save_as();
+                else this.file_save();
+                return;
+            }
+            if (this.ask) {
+                if (e.key=='Escape') this.ask = null;
+                return;
+            }
+            if (this.file_menu && e.key=='Escape') { this.file_menu = false; return; }
             var tag = (e.target.tagName||"").toLowerCase();
             if (tag=='input' || tag=='select' || tag=='textarea') {
                 if (e.key=='Escape' || (e.key=='Enter' && tag=='input' && e.target.type!='file')) e.target.blur();
@@ -2316,34 +2401,75 @@ var app = Vue.createApp({
             var self = this;
             this.$nextTick(function(){ self.fit(); self.run_calc(); });
         },
-        file_new: function() {
-            if (this.plan.rooms.length && !confirm("Start a new plan? Unsaved changes to this plan will be lost.")) return;
-            var plan = M.default_plan();
-            plan.T = M.clone(this.plan.T);
-            plan.element_type = M.clone(this.plan.element_type);
-            plan.defaults = M.clone(this.plan.defaults);
-            plan.degreedays = this.plan.degreedays;
-            this.show_intro = false;
-            this.load_plan(plan);
-            this.set_tool('room');
+
+        // ---- the file menu
+        // The plan as it is now is the one saved, in a file or a download
+        mark_saved: function(s) {
+            this.doc.saved = text_hash(s || this.history[this.history_index]);
+            this.save_doc();
         },
-        file_example: function() {
-            if (this.plan.rooms.length && !confirm("Load the example house? Unsaved changes to this plan will be lost.")) return;
-            this.show_intro = false;
+        save_doc: function() {
+            if (live_id) return;
+            try { localStorage.setItem(DOC_KEY, JSON.stringify(this.doc)); } catch (e) {}
+        },
+        // A field being typed in has its change kept first
+        finish_edit: function() {
+            var el = document.activeElement;
+            if (el && el!==document.body && el.blur) el.blur();
+            if (!this.drag) this.commit();
+        },
+        // Does then, after asking whether to save the changes first if there are any.
+        // what: what then does, e.g. "Open another plan"
+        ask_save: function(what, then) {
+            this.finish_edit();
+            if (!this.dirty || (!this.file && !this.plan.rooms.length)) { then(); return; }
+            this.ask = { what: what, then: then };
+        },
+        answer_ask: function(save) {
+            var ask = this.ask;
+            this.ask = null;
+            if (!save) { ask.then(); return; }
+            this.file_save().then(function(saved) { if (saved) ask.then(); });
+        },
+        file_new: function() {
             var self = this;
-            fetch_example().then(function(plan) { self.load_plan(plan); }).catch(function() {
-                alert("Could not load the example house");
+            this.ask_save("Start a new plan", function() {
+                var plan = M.default_plan();
+                plan.T = M.clone(self.plan.T);
+                plan.element_type = M.clone(self.plan.element_type);
+                plan.defaults = M.clone(self.plan.defaults);
+                plan.degreedays = self.plan.degreedays;
+                self.show_intro = false;
+                self.detach_file();
+                self.doc.name = "";
+                self.load_plan(plan);
+                self.mark_saved();
+                self.set_tool('room');
             });
         },
-        file_save: function() {
-            var date = new Date();
-            var months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-            var h = date.getHours(); if (h<10) h = "0"+h;
-            var m = date.getMinutes(); if (m<10) m = "0"+m;
-            var datestr = date.getDate()+months[date.getMonth()]+h+m;
-            download_data("heatlossjs_"+this.plan.project_name+"_"+datestr+".json", JSON.stringify(this.export_config(), null, 2));
+        file_example: function() {
+            var self = this;
+            this.ask_save("Open the example house", function() {
+                self.show_intro = false;
+                fetch_example().then(function(plan) {
+                    self.detach_file();
+                    self.doc.name = "";
+                    self.load_plan(plan);
+                    self.mark_saved();
+                }).catch(function() {
+                    alert("Could not load the example house");
+                });
+            });
         },
-        file_open: function(e) {
+        file_open: function() {
+            var self = this;
+            this.ask_save("Open another plan", function() {
+                if (self.dialogs) self.open_with_dialog();
+                else self.$refs.open.click();
+            });
+        },
+        // A file chosen in the browser
+        file_open_chosen: function(e) {
             var self = this;
             var file = e.target.files[0];
             e.target.value = "";
@@ -2355,9 +2481,144 @@ var app = Vue.createApp({
                 var plan;
                 try { plan = plan_file.read(c); } catch (err) { alert(err.message); return; }
                 self.show_intro = false;
+                self.detach_file();
+                self.doc.name = file.name;
                 self.load_plan(plan);
+                self.mark_saved();
             };
             reader.readAsText(file);
+        },
+        // The desktop version's dialog, the window is then on that file
+        open_with_dialog: function() {
+            var self = this;
+            this.dialog("open", "", null).then(function(d) {
+                if (!d.id) return;
+                // Read here first, so that a file that is not a plan leaves this one as it is
+                return fetch("desktop-file?id="+encodeURIComponent(d.id), { cache: "no-store" }).then(function(r) {
+                    return r.json();
+                }).then(function(f) {
+                    if (f.error) throw new Error(f.error);
+                    var c;
+                    try { c = JSON.parse(f.text); } catch (err) { throw new Error("It is not valid JSON: "+err.message); }
+                    plan_file.read(M.clone(c));
+                    self.attach_file(d.id, { name: f.name, version: f.version });
+                    self.load_file(c, true);
+                });
+            }).catch(function(e) {
+                alert("Could not open the file. "+e.message);
+            });
+        },
+        // Resolves to whether it was saved
+        file_save: function() {
+            this.finish_edit();
+            if (this.file) return this.save_to_file();
+            if (this.dialogs) return this.file_save_as();
+            this.download_plan(this.doc.name || this.default_name());
+            return Promise.resolve(true);
+        },
+        file_save_as: function() {
+            this.finish_edit();
+            var self = this;
+            if (this.dialogs) {
+                var s = this.history[this.history_index];
+                var text = plan_file.write(JSON.parse(s), live_contents);
+                return this.dialog("save", this.file ? this.file.name : this.default_name(), text).then(function(d) {
+                    if (!d.id) return false;
+                    live_contents = JSON.parse(text);
+                    self.attach_file(d.id, { name: d.name, version: d.version });
+                    self.mark_saved(s);
+                    return true;
+                }).catch(function(e) {
+                    alert("Could not save the file. "+e.message);
+                    return false;
+                });
+            }
+            var name = prompt("Save the plan as", this.doc.name || this.default_name());
+            if (!name) return Promise.resolve(false);
+            if (!/\.json$/i.test(name)) name += ".json";
+            this.download_plan(name);
+            return Promise.resolve(true);
+        },
+        // A file of the desktop version is named after the plan, a download also by when it was saved
+        default_name: function() {
+            var name = (this.plan.project_name || "plan").replace(/[\\/:*?"<>|]+/g, "-");
+            if (this.dialogs) return name+".json";
+            var date = new Date();
+            var months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+            var h = date.getHours(); if (h<10) h = "0"+h;
+            var m = date.getMinutes(); if (m<10) m = "0"+m;
+            var datestr = date.getDate()+months[date.getMonth()]+h+m;
+            return "heatlossjs_"+name+"_"+datestr+".json";
+        },
+        // With what the table view needs, so that it can open it too
+        download_plan: function(name) {
+            download_data(name, JSON.stringify(this.export_config(), null, 2));
+            this.doc.name = name;
+            this.mark_saved();
+        },
+        // To the file the window is on. s: the plan to save, the latest if left out
+        save_to_file: function(s) {
+            s = s || this.history[this.history_index];
+            var self = this;
+            return new Promise(function(resolve) {
+                if (!live) { resolve(false); return; }
+                live.save(plan_file.write(JSON.parse(s), live_contents), function() {
+                    self.mark_saved(s);
+                    resolve(true);
+                });
+            });
+        },
+        toggle_autosave: function() {
+            this.autosave = !this.autosave;
+            try { localStorage.setItem(AUTOSAVE_KEY, this.autosave ? "1" : "0"); } catch (e) {}
+            if (this.autosave && this.file && this.dirty) this.save_to_file();
+        },
+        // Asks the desktop version for a file, see serveDialog in desktop/live_files.go. Resolves
+        // to { id, name, version }, without an id if the dialog was cancelled.
+        dialog: function(kind, name, text) {
+            var url = "desktop-dialog?kind="+kind+"&name="+encodeURIComponent(name || "");
+            return fetch(url, { method: "POST", body: text===null ? "" : text, cache: "no-store" }).then(function(r) {
+                return r.json().then(function(d) {
+                    if (!r.ok) throw new Error(d.error || "status "+r.status);
+                    return d;
+                });
+            }, function() { throw new Error("heatlossjs has stopped"); });
+        },
+        // Puts the window on a file. known: { name, version } if the plan here is its contents
+        attach_file: function(id, known) {
+            var self = this;
+            if (live) live.stop();
+            live_id = id;
+            history.replaceState(null, "", "floorplan.html?file="+encodeURIComponent(id));
+            this.file = { name: known ? known.name : "", state: known ? "saved" : "saving", message: "" };
+            this.show_intro = false;
+            live = live_file(id, {
+                load: function(contents, first) { self.load_file(contents, first); },
+                busy: function() {
+                    return !!self.drag || self.solver.running || JSON.stringify(self.plan)!==self.history[self.history_index];
+                },
+                dirty: function() { return self.dirty; },
+                status: function(f) {
+                    if (JSON.stringify(f)!=JSON.stringify(self.file)) self.file = f;
+                }
+            }, known);
+        },
+        // Back to a plan kept in the browser, for New and the example. A save under way finishes.
+        detach_file: function() {
+            if (!live) return;
+            live.stop();
+            live = null;
+            live_id = null;
+            live_contents = null;
+            this.file = null;
+            history.replaceState(null, "", "floorplan.html");
+        },
+        save_title: function() {
+            var f = this.file;
+            if (f && f.message) return f.message;
+            if (this.save_state=='saving') return "Saving to "+f.name;
+            if (this.saves_to_file) return this.dirty ? "Save the changes (Ctrl+S)" : "All changes are saved"+(f ? " to "+f.name : "");
+            return this.dirty ? "Save a copy of the plan as a file, it is downloaded (Ctrl+S)" : "No changes since the plan was last saved or opened";
         },
         open_table: function() {
             try {

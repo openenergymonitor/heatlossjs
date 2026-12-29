@@ -30,7 +30,7 @@ Figures come from `calc`. Do not work out heat losses yourself, other than as a 
 
 ## Editing the file
 
-- Read the file again before each change, the user may have changed it in the window. Change only what you mean to.
+- Read the file again before each change, the user may have changed it in the window. Change only what you mean to. Changes the user has not saved yet are not in the file: if they say they changed something you can't see, ask them to save (Ctrl+S). If you change the file while they have unsaved changes, they are asked which version to keep.
 - Write the whole file at once, as valid JSON. A script is easier than editing by hand for a whole floor: keep the measurements in the script and convert them to metres there.
 - Changes show in the window straight away and the user can undo them.
 - Everything is under the key `floorplan`. If `calc` says that the file has settings outside it, do as it says first, or your changes will have no effect.

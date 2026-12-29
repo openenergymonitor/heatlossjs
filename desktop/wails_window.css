@@ -12,7 +12,7 @@ body .fp-top {
 }
 body .fp-top * { --wails-draggable: none; }
 body .fp-top .fp-brand, body .fp-top .fp-brand * { --wails-draggable: drag; }
-body .fp-top .fp-brand, body .fp-top .fp-file { white-space: nowrap; }
+body .fp-top .fp-brand, body .fp-top .fp-file, body .fp-top .fp-links { white-space: nowrap; }
 
 /* Room for the window's buttons: macOS's on the left, ours on the right elsewhere */
 body.hl-mac .fp-top { padding-left: 84px; }
@@ -27,7 +27,5 @@ body.hl-buttons .fp-top { padding-right: calc(138px + 14px); }
 .hl-window-buttons button.hl-close:hover { background: #e81123; color: #fff; }
 .hl-window-buttons svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1; }
 
-/* As the window narrows: the keys, then the tools' names */
-@media (max-width: 1640px) { body .fp-tool kbd { display: none; } }
-@media (max-width: 1340px) { body .fp-tool-label { display: none; } }
+/* As the window narrows */
 @media (max-width: 1180px) { body .fp-brand span { display: none; } }

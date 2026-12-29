@@ -22,6 +22,7 @@ import (
 const filePath = "/desktop-file"
 const openPath = "/desktop-open"
 const windowPath = "/desktop-window"
+const dialogPath = "/desktop-dialog"
 const maxFileSize = 50 << 20
 
 // The files that windows are open on, see floorplan/live_file.js. A window knows its file by a
@@ -33,6 +34,9 @@ type liveFiles struct {
 	// Opens a window of this program's own on a page, false if it can't: nil, or false, where
 	// this program shows its pages in a browser
 	show func(page string) bool
+	// Asks for a file to open, or (save) where to save one, suggesting name. "" if the user
+	// cancelled. nil where this program has no dialogs, and the pages upload and download instead.
+	dialog func(save bool, name string) (string, error)
 }
 
 func newID() string {
@@ -61,6 +65,7 @@ func (l *liveFiles) add(path string) string {
 }
 
 type fileReply struct {
+	ID      string `json:"id,omitempty"`
 	Name    string `json:"name,omitempty"`
 	Version string `json:"version,omitempty"`
 	Text    string `json:"text,omitempty"`
@@ -125,10 +130,14 @@ func (l *liveFiles) serveFile(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// In one step, so that another program never reads half a file
+// In one step, so that another program never reads half a file. A new file is made if there
+// is none.
 func replaceFile(path string, data []byte) error {
+	mode := os.FileMode(0o644)
 	info, err := os.Stat(path)
-	if err != nil {
+	if err == nil {
+		mode = info.Mode().Perm()
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".heatlossjs-*")
@@ -141,7 +150,7 @@ func replaceFile(path string, data []byte) error {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Chmod(tmp.Name(), info.Mode().Perm())
+		err = os.Chmod(tmp.Name(), mode)
 	}
 	if err != nil {
 		return err
@@ -152,6 +161,73 @@ func replaceFile(path string, data []byte) error {
 			return err
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// The file menu of the floor plan, see floorplan.js. Only for this program's own pages.
+// GET: whether there are dialogs, {"dialogs": true}
+// POST ?kind=open: asks for a file, the reply has its id and name
+// POST ?kind=save&name=<suggested>: asks where to save the body, the reply has the new file's
+// id, name and version
+// A reply with none of these is a cancelled dialog.
+func (l *liveFiles) serveDialog(base string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			fmt.Fprintf(w, `{"dialogs":%t}`, l.dialog != nil)
+			return
+		}
+		if r.Method != http.MethodPost || r.Header.Get("Origin") != base {
+			reply(w, http.StatusForbidden, fileReply{Error: "Not allowed"})
+			return
+		}
+		if l.dialog == nil {
+			reply(w, http.StatusNotImplemented, fileReply{Error: "There are no file dialogs here"})
+			return
+		}
+		save := r.URL.Query().Get("kind") == "save"
+		var text []byte
+		if save {
+			var err error
+			text, err = io.ReadAll(http.MaxBytesReader(w, r.Body, maxFileSize))
+			if err == nil && !json.Valid(text) {
+				err = errors.New("not valid JSON")
+			}
+			if err != nil {
+				reply(w, http.StatusBadRequest, fileReply{Error: err.Error()})
+				return
+			}
+		}
+		path, err := l.dialog(save, filepath.Base(r.URL.Query().Get("name")))
+		if err != nil {
+			reply(w, http.StatusInternalServerError, fileReply{Error: err.Error()})
+			return
+		}
+		if path == "" {
+			reply(w, http.StatusOK, fileReply{})
+			return
+		}
+		if path, err = filepath.Abs(path); err != nil {
+			reply(w, http.StatusInternalServerError, fileReply{Error: err.Error()})
+			return
+		}
+		if !save {
+			reply(w, http.StatusOK, fileReply{ID: l.add(path), Name: filepath.Base(path)})
+			return
+		}
+		if filepath.Ext(path) == "" {
+			path += ".json"
+		}
+		// Not while a window on the same file saves to it
+		l.mu.Lock()
+		err = replaceFile(path, text)
+		l.mu.Unlock()
+		if err != nil {
+			reply(w, http.StatusInternalServerError, fileReply{Error: "Could not save the file: " + err.Error()})
+			return
+		}
+		reply(w, http.StatusOK, fileReply{ID: l.add(path), Name: filepath.Base(path), Version: hash(text)})
 	}
 }
 

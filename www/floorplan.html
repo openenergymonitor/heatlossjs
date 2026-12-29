@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <title>HeatLoss.js floor plan</title>
-<link rel="stylesheet" type="text/css" href="floorplan/floorplan.css?v=64" />
+<link rel="stylesheet" type="text/css" href="floorplan/floorplan.css?v=66" />
 <script>
 // The browser can keep this page without asking the server again, so a new ?v= on its scripts
 // would not be seen. Check the page on the server and reload once if it loads newer files.
@@ -36,14 +36,24 @@
   <header class="fp-top">
     <div class="fp-brand"><b>HeatLoss.js</b><span>floor plan</span></div>
 
-    <div class="fp-tools">
-      <button v-for="t in tools" :key="t.id" :class="['fp-tool', {active: tool==t.id}]" @click="set_tool(t.id)" :title="t.title">
-        <svg viewBox="0 0 24 24" class="fp-icon"><path :d="icons[t.id]"/></svg>
-        <span class="fp-tool-label">{{ t.label }}</span><kbd>{{ t.key }}</kbd>
-      </button>
-      <span class="fp-sep"></span>
-      <button class="fp-tool" @click="undo" :disabled="history_index<=0" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" class="fp-icon"><path :d="icons.undo"/></svg></button>
-      <button class="fp-tool" @click="redo" :disabled="history_index>=history.length-1" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" class="fp-icon"><path :d="icons.redo"/></svg></button>
+    <div class="fp-file">
+      <div class="fp-menu-wrap">
+        <button :class="['fp-menu-button', {active: file_menu}]" @click="file_menu=!file_menu" aria-haspopup="menu" :aria-expanded="file_menu">File <span class="fp-caret">&#9662;</span></button>
+        <div class="fp-menu" v-if="file_menu" role="menu" @click="file_menu=false">
+          <button role="menuitem" @click="file_new">New<kbd v-if="dialogs">Ctrl+N</kbd></button>
+          <button role="menuitem" @click="file_open">Open&hellip;<kbd>Ctrl+O</kbd></button>
+          <span class="fp-menu-sep"></span>
+          <button role="menuitem" @click="file_save">{{ saves_to_file ? 'Save' : 'Save (download)' }}<kbd>Ctrl+S</kbd></button>
+          <button role="menuitem" @click="file_save_as">Save as&hellip;<kbd>Ctrl+Shift+S</kbd></button>
+          <button role="menuitemcheckbox" v-if="saves_to_file" :aria-checked="autosave" @click.stop="toggle_autosave"
+            title="Save each change to the file as it is made"><span class="fp-check">{{ autosave ? '\u2713' : '' }}</span>Save automatically</button>
+          <span class="fp-menu-sep"></span>
+          <button role="menuitem" @click="file_example">Open the example house</button>
+        </div>
+      </div>
+      <span :class="['fp-doc', save_state]" :title="file ? doc_name+', on this computer' : (saves_to_file ? 'Kept in this window until it is saved to a file' : 'Kept in this browser as you go')">{{ doc_name }}</span>
+      <button :class="['fp-save', save_state, {primary: save_state=='unsaved'}]" @click="file_save" :title="save_title()">{{ { saved: 'Saved', unsaved: 'Save', saving: 'Saving\u2026', conflict: 'Changed twice', error: 'Problem' }[save_state] }}</button>
+      <input type="file" ref="open" style="display:none" accept=".json,application/json" @change="file_open_chosen">
     </div>
 
     <div class="fp-headline" v-if="calc" @click="tab='results'" title="Show results">
@@ -51,14 +61,7 @@
       <div class="fp-headline-sub">{{ fmt(calc.house.kwh) }} kWh/yr</div>
     </div>
 
-    <div class="fp-file">
-      <span v-if="file" :class="['fp-live', file.state]" :title="file.message || 'Changes are saved to this file, and changes to the file show here'">{{ file.name }} <small>{{ { saved: 'saved', saving: 'saving', conflict: 'changed twice', error: 'problem' }[file.state] }}</small></span>
-      <template v-else>
-      <button @click="file_new">New</button>
-      <button @click="$refs.open.click()">Open</button>
-      </template>
-      <input type="file" ref="open" style="display:none" accept=".json,application/json" @change="file_open">
-      <button @click="file_save">{{ file ? 'Save a copy' : 'Save' }}</button>
+    <div class="fp-links">
       <button @click="open_table" title="Open the generated calculation in the original table view">Table view</button>
       <button @click="intro_example=false; intro_saved=false; show_intro=true" title="What this tool does, and running it on your own computer">About</button>
     </div>
@@ -76,6 +79,18 @@
 
     <!-- ============================== Canvas ============================== -->
     <div class="fp-canvas" ref="canvas">
+
+      <!-- Tools, over the plan -->
+      <div class="fp-tools">
+        <button v-for="t in tools" :key="t.id" :class="['fp-tool', {active: tool==t.id}]" @click="set_tool(t.id)" :title="t.title">
+          <svg viewBox="0 0 24 24" class="fp-icon"><path :d="icons[t.id]"/></svg>
+          <span class="fp-tool-label">{{ t.label }}</span><kbd>{{ t.key }}</kbd>
+        </button>
+        <span class="fp-sep"></span>
+        <button class="fp-tool" @click="undo" :disabled="history_index<=0" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" class="fp-icon"><path :d="icons.undo"/></svg></button>
+        <button class="fp-tool" @click="redo" :disabled="history_index>=history.length-1" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" class="fp-icon"><path :d="icons.redo"/></svg></button>
+      </div>
+
 
       <div class="fp-levels">
         <button v-for="l in plan.levels.slice().reverse()" :key="l.id" :class="['fp-level', {active: l.id==level.id}]"
@@ -1101,7 +1116,7 @@
         <li><b>Heat loss is worked out as you go</b>, for each room and the whole house, and shown as a heat map on the plan.</li>
         <li><b>Size the emitters</b> for a heat pump: radiators, fan coils and underfloor heating at your design flow temperature, and compare with similar monitored systems on heatpumpmonitor.org.</li>
         <li><b>Cooling</b> shows summer room temperatures, hour by hour through a year of weather.</li>
-        <li><b>Your plan stays in this browser</b>, it is saved here as you go and not sent anywhere. Use <i>Save</i> to keep a copy as a file.</li>
+        <li><b>Your plan stays in this browser</b>, it is saved here as you go and not sent anywhere. Use <i>File, Save</i> to keep a copy as a file.</li>
       </ul>
       <div class="fp-intro-local" v-if="!intro_local">
         <b>Works best on your own computer, with an AI agent</b>
@@ -1120,13 +1135,29 @@
           <button class="primary" @click="show_intro=false">Carry on with my plan</button>
           <button @click="file_new">Start a new plan</button>
           <button @click="file_example">Open the example</button>
+          <button @click="file_open">Open a file&hellip;</button>
         </template>
         <template v-else-if="intro_example">
           <button class="primary" @click="file_new">Start my own plan</button>
           <button @click="show_intro=false">Explore the example</button>
+          <button @click="file_open">Open a file&hellip;</button>
         </template>
         <button v-else class="primary" @click="show_intro=false">Close</button>
         <a href="https://github.com/TrystanLea/heatlossjs" target="_blank" rel="noopener">Source code and documentation</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== Save first? ============================== -->
+  <div class="fp-intro-back" v-if="ask" @click.self="ask=null">
+    <div class="fp-intro fp-ask" role="alertdialog" aria-modal="true" aria-labelledby="fp-ask-title">
+      <h2 id="fp-ask-title">Save the changes to {{ doc_name }}?</h2>
+      <p v-if="saves_to_file || file">{{ ask.what }}: changes since it was last saved will be lost if you don't save them.</p>
+      <p v-else>{{ ask.what }}: this plan replaces the one kept in this browser, and changes since it was last saved as a file will be lost if you don't save them. Saving downloads it.</p>
+      <div class="fp-intro-buttons">
+        <button class="primary" @click="answer_ask(true)">Save</button>
+        <button @click="answer_ask(false)">Don't save</button>
+        <button @click="ask=null">Cancel</button>
       </div>
     </div>
   </div>
@@ -1200,17 +1231,17 @@
     </details>
   </div>
 </script>
-<script type="text/javascript" src="heatlossjs/ufh.js?v=64"></script>
-<script type="text/javascript" src="heatlossjs/calc.js?v=64"></script>
-<script type="text/javascript" src="floorplan/floorplan_model.js?v=64"></script>
-<script type="text/javascript" src="floorplan/similar_systems.js?v=64"></script>
-<script type="text/javascript" src="floorplan/auto_sizer.js?v=64"></script>
-<script type="text/javascript" src="floorplan/ufh_designer.js?v=64"></script>
-<script type="text/javascript" src="floorplan/radiator_library.js?v=64"></script>
-<script type="text/javascript" src="floorplan/wall_check.js?v=64"></script>
-<script type="text/javascript" src="floorplan/plan_file.js?v=64"></script>
-<script type="text/javascript" src="floorplan/live_file.js?v=64"></script>
-<script type="text/javascript" src="cooling/cooling_panel.js?v=64"></script>
-<script type="text/javascript" src="floorplan/floorplan.js?v=64"></script>
+<script type="text/javascript" src="heatlossjs/ufh.js?v=66"></script>
+<script type="text/javascript" src="heatlossjs/calc.js?v=66"></script>
+<script type="text/javascript" src="floorplan/floorplan_model.js?v=66"></script>
+<script type="text/javascript" src="floorplan/similar_systems.js?v=66"></script>
+<script type="text/javascript" src="floorplan/auto_sizer.js?v=66"></script>
+<script type="text/javascript" src="floorplan/ufh_designer.js?v=66"></script>
+<script type="text/javascript" src="floorplan/radiator_library.js?v=66"></script>
+<script type="text/javascript" src="floorplan/wall_check.js?v=66"></script>
+<script type="text/javascript" src="floorplan/plan_file.js?v=66"></script>
+<script type="text/javascript" src="floorplan/live_file.js?v=66"></script>
+<script type="text/javascript" src="cooling/cooling_panel.js?v=66"></script>
+<script type="text/javascript" src="floorplan/floorplan.js?v=66"></script>
 </body>
 </html>

@@ -14,9 +14,11 @@ import (
 	"net/url"
 	goruntime "runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed icon.png
@@ -32,7 +34,35 @@ func init() {
 	nativeWindow = runWailsWindow
 	nativeWindowMissing = webviewMissing
 	nativeWindowMore = anotherWindow
+	nativeDialog = fileDialog
 }
+
+// The system's file dialog, over the window in front
+func fileDialog(save bool, name string) (string, error) {
+	app := running.Load()
+	if app == nil {
+		return "", nil
+	}
+	window := app.Window.Current()
+	if save {
+		d := app.Dialog.SaveFile().SetFilename(name).CanCreateDirectories(true).
+			AddFilter("Plans", "*.json").AddFilter("All files", "*")
+		if window != nil {
+			d.AttachToWindow(window)
+		}
+		return d.PromptForSingleSelection()
+	}
+	d := app.Dialog.OpenFile().SetTitle("Open a plan").CanChooseFiles(true).
+		AddFilter("Plans", "*.json").AddFilter("All files", "*")
+	if window != nil {
+		d.AttachToWindow(window)
+	}
+	return d.PromptForSingleSelection()
+}
+
+// The windows whose pages have changes that are not saved to their file, see floorplan.js:
+// closing one asks the page first
+var unsaved sync.Map // window id: true
 
 // The application while its windows are open, and the address of the pages
 var running atomic.Pointer[application.App]
@@ -62,6 +92,17 @@ func runWailsWindow(base, page string, done <-chan struct{}) error {
 		case "hl-maximise":
 			window.ToggleMaximise()
 		case "hl-close":
+			window.Close()
+		case "hl-unsaved":
+			// The page says whether it has changes that are not saved
+			if value == "1" {
+				unsaved.Store(window.ID(), true)
+			} else {
+				unsaved.Delete(window.ID())
+			}
+		case "hl-close-now":
+			// The user said to close without saving
+			unsaved.Delete(window.ID())
 			window.Close()
 		case "hl-browser":
 			// Another site, in the default browser
@@ -122,7 +163,16 @@ func openWindow(app *application.App, base, page string, main bool) {
 			options.Frameless = true
 		}
 	}
-	app.Window.NewWithOptions(options)
+	window := app.Window.NewWithOptions(options)
+	// However the window is closed, a page with unsaved changes asks first, see
+	// heatlossjs_close in floorplan.js
+	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if _, ok := unsaved.Load(window.ID()); ok {
+			e.Cancel()
+			window.ExecJS("window.heatlossjs_close && window.heatlossjs_close()")
+		}
+	})
+	window.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { unsaved.Delete(window.ID()) })
 }
 
 // Whether a message is from one of this program's pages. Origin is the page's whole address on

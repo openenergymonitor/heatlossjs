@@ -12,6 +12,12 @@
     window.heatlossjs_window_done = true;
     var mac = hl.os == "darwin";
     function send(message) { window._wails.invoke(message); }
+    // For the page's own messages, such as whether it has changes that are not saved
+    window.heatlossjs_send = send;
+    // Wails's own runtime script says this, but it is not loaded in pages from this program's
+    // server. Until it is said, the window queues the scripts it is given to run in the page
+    // (ExecJS), such as the question before closing on unsaved changes.
+    send("wails:runtime:ready");
 
     // ---- other sites, and the windows a page opens
     document.addEventListener("click", function(e) {
@@ -53,7 +59,11 @@
             button.className = "hl-" + b[0];
             button.title = b[1];
             button.innerHTML = '<svg viewBox="0 0 10 10">' + icons[b[0]] + '</svg>';
-            button.addEventListener("click", function() { send("hl-" + b[0]); });
+            button.addEventListener("click", function() {
+                // A page with unsaved changes asks first, see heatlossjs_close in floorplan.js
+                if (b[0] == "close" && window.heatlossjs_close_check && window.heatlossjs_close_check()) window.heatlossjs_close();
+                else send("hl-" + b[0]);
+            });
             bar.appendChild(button);
         });
         document.body.appendChild(bar);
