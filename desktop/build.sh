@@ -1,5 +1,6 @@
 #!/bin/sh
 # Build the desktop downloads into desktop/dist, for all systems: desktop/build.sh [version]
+# MACOS=no leaves out the macOS ones, which need building on macOS to be signed
 set -eu
 cd "$(dirname "$0")/.."
 version=${1:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}
@@ -31,6 +32,11 @@ for arch in amd64 arm64; do
 done
 pack linux-x86_64 "$work/linux-amd64" heatlossjs
 pack linux-arm64 "$work/linux-arm64" heatlossjs
+
+if [ "${MACOS:-yes}" = no ]; then
+    ls -lh "$dist"
+    exit 0
+fi
 
 # Numbers only, as macOS requires
 number=$(echo "$version" | sed -n 's/^v\{0,1\}\([0-9][0-9.]*\).*/\1/p')

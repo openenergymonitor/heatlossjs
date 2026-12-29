@@ -95,7 +95,7 @@ If you have a ready built download instead (`heatlossjs-linux-x86_64.tar.gz`, or
 
 ### macOS
 
-Unpack the download for Apple silicon or Intel and open `heatlossjs`. As with other Mac apps, closing the window leaves it running, use Quit to stop it.
+There are no ready built downloads for macOS for now. Build it as for Linux above, with git and Go: steps 1 and 2 give a `heatlossjs` command that opens the window with the WebKit that comes with macOS. As with other Mac apps, closing the window leaves it running, use Quit to stop it.
 
 ### Windows
 
@@ -131,9 +131,9 @@ Both point out outside walls that are closed in by the rooms around them, which 
 
 In a clone of this repository, keep your own houses in a `projects/` folder: git ignores it, so drawings and client details are not committed by accident.
 
-On macOS and Windows the command is the full path to the program, `heatlossjs.app/Contents/MacOS/heatlossjs` or `heatlossjs-windows.exe`.
+On Windows the command is the full path to the program, `heatlossjs-windows.exe`.
 
-To build the downloads for all systems into desktop/dist, with Go 1.26 or later: `desktop/build.sh`. They build without cgo, so one computer can build them all. Build the macOS ones on a Mac if they are for others, as they need signing there. Pushing a version tag builds them on GitHub and adds them to a draft release. New files that the pages use have to be added to [embed.go](embed.go).
+To build the downloads for all systems into desktop/dist, with Go 1.26 or later: `desktop/build.sh`. They build without cgo, so one computer can build them all. Build the macOS ones on a Mac if they are for others, as they need signing there. Each push to master builds the Linux and Windows ones on GitHub, and a version tag also adds them to a draft release. The macOS ones are left out there for now (`MACOS=no`), as GitHub's macOS runners were too busy to start. New files that the pages use have to be added to [embed.go](embed.go).
 
 ## Install on a web server
 

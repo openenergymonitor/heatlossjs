@@ -15,7 +15,8 @@ jobs:
   test:
     strategy:
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Not macOS for now: its runners were too busy to start the jobs
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +34,9 @@ jobs:
 
   build:
     needs: test
-    runs-on: macos-latest   # for codesign, the others build anywhere
+    # The macOS downloads are left out until they are built on macOS again, as they need signing
+    # there: runs-on: macos-latest, without MACOS
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
@@ -45,6 +48,7 @@ jobs:
           go-version: stable
           cache: false
       - run: desktop/build.sh
+        env: { MACOS: 'no' }
       - uses: actions/upload-artifact@v4
         with:
           name: heatlossjs-desktop
