@@ -14,6 +14,7 @@ An open source room by room heat loss calculator. Draw a floor plan, see the hea
 
 Draw the building and its heat loss is worked out as you go. Use the [desktop version](#desktop-version), or a [web server](#install-on-a-web-server). It starts with an example house to explore. The floor plan code lives in [www/floorplan/](www/floorplan/) and uses the shared calculation in www/heatlossjs/calc.js.
 
+- The tools (select, room, window, door, split and radiator, each with a key) and undo are in a bar over the plan.
 - Drag to draw rooms on a grid, rooms that touch (or are within the wall gap) share a wall automatically.
 - Rooms are drawn to their inside dimensions and walls are drawn with their thickness: the gap between two rooms is the internal wall, external and party walls are drawn outwards at a default thickness that can be changed per wall. Floor and ceiling area that sits over or under a wall on the next storey is not counted as exposed floor or roof.
 - Click on walls to add windows and doors, click a wall to mark it as a party wall or change its construction.
@@ -53,7 +54,7 @@ The Ventilation section selects how ventilation heat loss is calculated:
 
 ## Desktop version
 
-[desktop/](desktop/) is a small Go program with the web app built in, about 8 MB to download. It serves the app to your own computer and shows it in a window of its own, drawn by the web view that comes with the system (with [Wails](https://wails.io)), in which the floor plan's toolbar is the title bar. Where there is no web view it uses Chrome, Edge, Brave or Chromium if one is installed, and otherwise a tab in the default browser. Only the similar systems search needs the internet.
+[desktop/](desktop/) is a small Go program with the web app built in, about 8 MB to download. It serves the app to your own computer and shows it in a window of its own, drawn by the web view that comes with the system (with [Wails](https://wails.io)), in which the floor plan's top bar is the title bar. Where there is no web view it uses Chrome, Edge, Brave or Chromium if one is installed, and otherwise a tab in the default browser. Only the similar systems search needs the internet.
 
 ### Linux
 
@@ -102,13 +103,17 @@ Run `heatlossjs-windows.exe`. The window uses WebView2, which Windows 10 and 11 
 
 ### Using it
 
-On Linux and Windows it stops when its window is closed. In a browser tab, stop it from the terminal, or the page that opens if there is none. The downloads are not from an identified developer, so macOS and Windows will ask for confirmation the first time. *File* opens and saves plans on your computer with the system's dialogs. The window says when there are changes that are not saved, and asks before closing on them. *Save automatically* in *File* saves each change as it is made. A plan that has not been saved to a file yet is kept as you go, separately from those in your normal browser. In a browser's window, as with `-browser` or where there is no web view, *Open* and *Save* work as on the website. `-browser` uses the default browser instead. Versions before the window of its own kept their autosaved plan in a browser's window: to carry on with it, open it once with the old version and *Save* it.
+On Linux and Windows it stops when its window is closed. In a browser tab, stop it from the terminal, or the page that opens if there is none. The downloads are not from an identified developer, so macOS and Windows will ask for confirmation the first time.
+
+*File* opens and saves plans on your computer with the system's dialogs. Beside it, the plan's name and a *Save* button (Ctrl+S) show when there are changes that are not saved, and the window asks before closing on them. *File > Save automatically* saves each change as it is made instead. A plan that has not been saved to a file yet is kept as you go, separately from those in your normal browser.
+
+`-browser` uses the default browser instead of a window of its own. There, and in a browser's window where there is no web view, *Open* and *Save* work as on the website. Versions before the window of its own kept their autosaved plan in a browser's window: to carry on with it, open it once with the old version and *Save* it.
 
 ### Working on a file, with an AI agent or other programs
 
 To design a house with an agent such as Claude Code, start it in a folder with your drawings and ask, for example: *Run `heatlossjs guide`, then work out the heat loss of this house from the drawings.* The guide tells it how to go about it, the file format, what to ask you and to keep a list of its assumptions.
 
-`heatlossjs house.json` opens a window on a file, as does *File > Open*. Changes made to the file by another program show in the window straight away, so you can design by talking to an agent such as Claude Code and see and adjust the plan as it goes. Your changes in the window go to the file when you save them, or as you make them with *Save automatically*, which suits working with an agent best, as it then sees them. If the file is changed while you have changes that are not saved, you are asked which version to keep. Undo works on changes from either side.
+`heatlossjs house.json` opens a window on a file, as does *File > Open*. Changes made to the file by another program show in the window straight away, so you can design by talking to an agent such as Claude Code and see and adjust the plan as it goes. Your changes in the window go to the file when you save them (Ctrl+S), so save before asking the agent for its next step. With *File > Save automatically* they go as you make them, which suits working with an agent best. If the file is changed while you have changes that are not saved, you are asked which version to keep. Undo works on changes from either side.
 
     heatlossjs new house.json           make a file with an empty plan
     heatlossjs house.json               open a window on it, and return

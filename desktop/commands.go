@@ -14,8 +14,8 @@ import (
 )
 
 const usage = `heatlossjs                     open the floor plan builder
-heatlossjs house.json          open a window on a file. Changes made in the window are saved
-                               to the file, and changes to the file show in the window.
+heatlossjs house.json          open a window on a file. Changes to the file show in the window,
+                               and changes in the window are saved to it with File, Save.
 heatlossjs new house.json      make a file with an empty plan
 heatlossjs calc house.json     heat loss, emitters and warnings. With -rooms for what each room
                                loses heat through, -json for all the figures.
