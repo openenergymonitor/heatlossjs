@@ -2,7 +2,8 @@
 // Emitter sizing
 // =========================================
 // needs():   the heat each room's emitters have to give on the EN 12831 zone and room values
-// required_flow(): the flow temperature the emitters need for those
+// required_flow(): the flow temperature the emitters need for the building heat loss, all rooms
+//            together, the rooms left underheated at it, and what each room would need on its own
 // propose(): the cheapest radiators that meet the zone needs at a design flow temperature and fit on the walls
 //
 // Requires: calc.js (radiator_heat), ufh.js (ufh_heat), floorplan_model.js
@@ -92,7 +93,9 @@ var auto_sizer = (function() {
         return hi;
     }
 
-    // Flow temperature each room needs for its zone and room heat loss, highest room value first.
+    // house.flow: the flow temperature needed, for the building heat loss with all rooms together, and
+    // house.underheated: the rooms below their own share at it. rooms: what each room would need on
+    // its own for its zone and room heat loss, highest room value first (zone, room: the highest).
     // rooms: [{ id, name (in calc), temperature, radiators, ufh }], those without emitters included
     function required_flow(calc, rooms, dT) {
         var by = {};
@@ -113,7 +116,32 @@ var auto_sizer = (function() {
         function highest(basis) {
             return list.reduce(function(m, r) { return m===null || r[basis]===null ? null : Math.max(m, r[basis]); }, 0);
         }
-        return { rooms: list, zone: highest('zone'), room: highest('room') };
+
+        // The flow temperature needed is set on the whole house, not the room that needs most: the
+        // flow temperature at which the emitters together give the building heat loss (the sum of
+        // the zone needs, those of rooms without emitters included). A room whose own emitters give
+        // less at it is underheated, and is made up by the warmer rooms next to it.
+        var heat = 0, lo = 0;
+        list.forEach(function(row) { heat += row.zone_heat; lo = Math.max(lo, 1*by_id(row.id).temperature); });
+        function by_id(id) { return rooms.filter(function(r) { return r.id==id; })[0]; }
+        function house_output(MWT) {
+            return list.reduce(function(sum, row) { var r = by_id(row.id); return sum + output(r.radiators, r.ufh, MWT, 1*r.temperature); }, 0);
+        }
+        var house = { heat: heat, flow: null, underheated: [] };
+        if (list.length && house_output(90)>=heat) {
+            var hi = 90;
+            for (var i=0; i<40; i++) {
+                var mid = (lo+hi)/2;
+                if (house_output(mid)<heat) lo = mid; else hi = mid;
+            }
+            house.flow = hi + dT/2;
+            list.forEach(function(row) {
+                var r = by_id(row.id);
+                row.output_at_flow = output(r.radiators, r.ufh, hi, 1*r.temperature);
+                if (row.output_at_flow < row.zone_heat-0.5) house.underheated.push(row);
+            });
+        }
+        return { rooms: list, house: house, zone: highest('zone'), room: highest('room') };
     }
 
     // ----------------------------------------------------------------------------------------
@@ -271,7 +299,7 @@ var auto_sizer = (function() {
     // Proposed schedule. names: { room id: name in calc }
     // ----------------------------------------------------------------------------------------
     // Sized on each room's share of the building heat loss (the EN 12831 zone value), which is what
-    // the heat pump has to supply. required_flow() gives the uplift for the higher room values.
+    // the heat pump has to supply. required_flow() gives the flow temperature needed for the whole house.
     function propose(plan, calc, names, settings) {
         var basis = "zone";
         var sizes = settings.catalogue || catalogue();

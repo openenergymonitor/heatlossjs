@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <title>HeatLoss.js floor plan</title>
-<link rel="stylesheet" type="text/css" href="floorplan/floorplan.css?v=66" />
+<link rel="stylesheet" type="text/css" href="floorplan/floorplan.css?v=67" />
 <script>
 // The browser can keep this page without asking the server again, so a new ?v= on its scripts
 // would not be seen. Check the page on the server and reload once if it loads newer files.
@@ -714,7 +714,7 @@
                   <input type="number" step="0.1" min="1" v-model.number="plan.ventilation.fdir" @change="commit">
                 </div>
               </div>
-              <div class="fp-field" title="EN 12831 gives a higher room value (wind facing rooms, formula 17) and a lower zone value (whole building average, formula 16). The building heat load, annual demand and emitter sizing always use the zone value; the room value gives the flow temperature uplift.">
+              <div class="fp-field" title="EN 12831 gives a higher room value (wind facing rooms, formula 17) and a lower zone value (whole building average, formula 16). The building heat load, annual demand, emitter sizing and the flow temperature needed always use the zone value; the room value is shown for each room on its own.">
                 <label>Room heat losses use</label>
                 <select v-model="plan.ventilation.room_heat_basis" @change="commit">
                   <option value="room">Room value (formula 17)</option>
@@ -818,9 +818,9 @@
           </div>
         </template>
 
-        <p class="fp-muted" v-if="calc.ventilation_method=='en12831'">Emitters are sized on each room's share of the building heat loss (the EN 12831 zone value), which is what the heat pump supplies. The uplift shows the flow temperature for each room's own higher heat loss.</p>
+        <p class="fp-muted" v-if="calc.ventilation_method=='en12831'">Emitters are sized on each room's share of the building heat loss (the EN 12831 zone value), which is what the heat pump supplies.</p>
 
-        <flow-uplift v-if="has_radiators && emitter_flow && calc.ventilation_method=='en12831'" :flow="emitter_flow" :design="calc.heatpump_flow_temperature" :rooms="plan.rooms"></flow-uplift>
+        <flow-needed v-if="has_radiators && emitter_flow" :flow="emitter_flow" :design="calc.heatpump_flow_temperature" :rooms="plan.rooms" :room_values="calc.ventilation_method=='en12831'"></flow-needed>
 
         <button v-if="!show_sizer" class="primary" @click="open_sizer">Auto size radiators</button>
         <div v-else class="fp-sizer">
@@ -872,7 +872,7 @@
             </table>
             <p class="fp-muted">The heat loss of rooms without emitters is added to the rooms next to them.</p>
             <p class="fp-note" v-if="sizing.lowered">As the sizes come in steps, these emitters give more than the house needs at the design {{ fmt(plan.sizing.flow,1) }}°C. They meet the heat loss of the whole house at <b>{{ fmt(sizing.flow_temperature,1) }}°C</b> flow: the outputs above are at that, and applying sets it.<template v-if="sizing.rows.some(function(r){ return r.below; })"> Rooms in amber are then below their own heat loss, and rely on heat from the warmer rooms next to them: Solve temperatures shows where they settle.</template></p>
-            <flow-uplift v-if="calc.ventilation_method=='en12831'" :flow="sizing.flow" :design="sizing.flow_temperature" :rooms="plan.rooms"></flow-uplift>
+            <flow-needed :flow="sizing.flow" :design="sizing.flow_temperature" :rooms="plan.rooms" :room_values="calc.ventilation_method=='en12831'"></flow-needed>
             <button class="primary" @click="apply_sizing">Apply to the plan</button>
             <p class="fp-muted">Replaces the radiators in the ticked rooms, keeps their fan coils, and sets the mean water temperature to {{ fmt(sizing.MWT,1) }}°C and the flow rate to {{ fmt(sizing.flow_rate,1) }} L/min. Undo puts them back.</p>
           </template>
@@ -1222,32 +1222,33 @@
   </div>
 </script>
 
-<script type="text/x-template" id="flow-uplift-template">
-  <div :class="['fp-uplift', uplift===null || uplift>0.05 ? 'fp-uplift-on' : '']">
-    <div class="fp-uplift-head"><span>Flow temperature uplift for the room heat losses</span><b>{{ uplift===null ? 'not possible' : '+'+uplift.toFixed(1)+' °C' }}</b></div>
-    <p v-if="uplift===null">{{ name(flow.rooms[0].id) }} cannot reach its own heat loss at any flow temperature up to 90°C.</p>
-    <p v-else-if="uplift>0.05">A flow temperature of {{ temp(flow.room) }}°C covers every room's own highest heat loss. {{ name(flow.rooms[0].id) }} sets it<template v-if="flow.rooms.length>1">, the next room needs {{ temp(flow.rooms[1].room) }}°C</template>. The zone heat losses need {{ temp(flow.zone) }}°C.</p>
-    <p v-else>The design flow temperature already covers every room's own highest heat loss. The zone heat losses need {{ temp(flow.zone) }}°C.</p>
+<script type="text/x-template" id="flow-needed-template">
+  <div :class="['fp-uplift', flow.house.flow===null || flow.house.underheated.length ? 'fp-uplift-on' : '']">
+    <div class="fp-uplift-head"><span>Flow temperature needed, all rooms together</span><b>{{ temp(flow.house.flow) }}°C</b></div>
+    <p v-if="flow.house.flow===null">The emitters cannot give the building heat loss of {{ Math.round(flow.house.heat) }} W at any flow temperature up to 90°C.</p>
+    <p v-else>The flow temperature at which the emitters together give the building heat loss of {{ Math.round(flow.house.heat) }} W<template v-if="design!=null">, against {{ design.toFixed(1) }}°C now</template>.</p>
+    <p v-if="flow.house.underheated.length">Underheated at that, made up by the warmer rooms next to them: <template v-for="(u, i) in flow.house.underheated" :key="u.id">{{ i ? ', ' : '' }}{{ name(u.id) }} {{ Math.round(u.output_at_flow) }} of {{ Math.round(u.zone_heat) }} W (on its own {{ temp(u.zone) }}°C)</template>.</p>
     <details>
-      <summary>Flow temperature needed by room</summary>
+      <summary>Each room on its own</summary>
       <table class="fp-table">
-        <tr><th>Room</th><th class="num">Zone W</th><th class="num">Zone °C</th><th class="num">Room W</th><th class="num">Room °C</th></tr>
-        <tr v-for="r in flow.rooms" :key="r.id"><td>{{ name(r.id) }}</td><td class="num">{{ Math.round(r.zone_heat) }}</td><td class="num">{{ temp(r.zone) }}</td><td class="num">{{ Math.round(r.room_heat) }}</td><td class="num"><b>{{ temp(r.room) }}</b></td></tr>
+        <tr><th>Room</th><th class="num">Needs W</th><th class="num">Gives W</th><th class="num">On its own °C</th><th class="num" v-if="room_values">Room value W</th><th class="num" v-if="room_values">°C</th></tr>
+        <tr v-for="r in flow.rooms" :key="r.id"><td>{{ name(r.id) }}</td><td class="num">{{ Math.round(r.zone_heat) }}</td><td class="num">{{ r.output_at_flow==null ? '-' : Math.round(r.output_at_flow) }}</td><td class="num">{{ temp(r.zone) }}</td><td class="num" v-if="room_values">{{ Math.round(r.room_heat) }}</td><td class="num" v-if="room_values">{{ temp(r.room) }}</td></tr>
       </table>
+      <p class="fp-muted">Gives: at the flow temperature needed. On its own: the flow temperature at which the room's own emitters would give its heat loss<template v-if="room_values">, on its share of the building heat loss and on its own EN 12831 room value</template>.</p>
     </details>
   </div>
 </script>
-<script type="text/javascript" src="heatlossjs/ufh.js?v=66"></script>
-<script type="text/javascript" src="heatlossjs/calc.js?v=66"></script>
-<script type="text/javascript" src="floorplan/floorplan_model.js?v=66"></script>
-<script type="text/javascript" src="floorplan/similar_systems.js?v=66"></script>
-<script type="text/javascript" src="floorplan/auto_sizer.js?v=66"></script>
-<script type="text/javascript" src="floorplan/ufh_designer.js?v=66"></script>
-<script type="text/javascript" src="floorplan/radiator_library.js?v=66"></script>
-<script type="text/javascript" src="floorplan/wall_check.js?v=66"></script>
-<script type="text/javascript" src="floorplan/plan_file.js?v=66"></script>
-<script type="text/javascript" src="floorplan/live_file.js?v=66"></script>
-<script type="text/javascript" src="cooling/cooling_panel.js?v=66"></script>
-<script type="text/javascript" src="floorplan/floorplan.js?v=66"></script>
+<script type="text/javascript" src="heatlossjs/ufh.js?v=67"></script>
+<script type="text/javascript" src="heatlossjs/calc.js?v=67"></script>
+<script type="text/javascript" src="floorplan/floorplan_model.js?v=67"></script>
+<script type="text/javascript" src="floorplan/similar_systems.js?v=67"></script>
+<script type="text/javascript" src="floorplan/auto_sizer.js?v=67"></script>
+<script type="text/javascript" src="floorplan/ufh_designer.js?v=67"></script>
+<script type="text/javascript" src="floorplan/radiator_library.js?v=67"></script>
+<script type="text/javascript" src="floorplan/wall_check.js?v=67"></script>
+<script type="text/javascript" src="floorplan/plan_file.js?v=67"></script>
+<script type="text/javascript" src="floorplan/live_file.js?v=67"></script>
+<script type="text/javascript" src="cooling/cooling_panel.js?v=67"></script>
+<script type="text/javascript" src="floorplan/floorplan.js?v=67"></script>
 </body>
 </html>

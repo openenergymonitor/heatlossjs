@@ -251,7 +251,8 @@ var plan_file = (function() {
 
         var heated = plan.rooms.filter(function(room) { return room.heated && cfg.rooms[a.names[room.id]]; });
         var has_emitters = heated.some(function(room) { return room.radiators.length || room.ufh.length; });
-        // emitters are sized on the zone values, the room values give the flow temperature uplift
+        // emitters are sized on the zone values. The flow temperature needed is for the whole house,
+        // all rooms together: rooms below their own share at it are noted as underheated
         var flows = {}, needed = null;
         if (has_emitters) {
             needed = auto_sizer.required_flow(cfg, heated.map(function(room) {
@@ -291,8 +292,9 @@ var plan_file = (function() {
         rooms.forEach(function(x) {
             if (x.emitters_needed_W===null) return;
             if (x.emitter_output_W < x.emitters_needed_W-1) {
-                warnings.push(x.name+": emitters give "+x.emitter_output_W+" W of the "+x.emitters_needed_W+" W needed at this mean water temperature"+
-                    (x.flow_temperature_needed_C===null ? ", and are too small at any" : ", they need a flow temperature of "+x.flow_temperature_needed_C.toFixed(1)+" C"));
+                warnings.push(x.name+": underheated, its emitters give "+x.emitter_output_W+" W of its "+x.emitters_needed_W+" W at this mean water temperature, "+
+                    "made up by the warmer rooms next to it"+
+                    (x.flow_temperature_needed_C===null ? " (its emitters are too small for it at any flow temperature)" : " (on its own it would need "+x.flow_temperature_needed_C.toFixed(1)+" C)"));
             }
         });
         if (has_emitters && h.scop.undersized) warnings.push("The "+h.scop.kw+" kW heat pump is smaller than the building heat loss");
@@ -319,8 +321,12 @@ var plan_file = (function() {
                 flow_temperature_C: r(cfg.heatpump_flow_temperature, 1),
                 emitter_output_W: r(h.total_heat_output, 0),
                 // flow temperature the emitters need for the zone and the room heat losses
-                flow_needed_zone_C: r(needed.zone, 1),
-                flow_needed_room_C: en ? r(needed.room, 1) : null,
+                // for the building heat loss, all rooms together; null if over 90 C
+                flow_needed_C: r(needed.house.flow, 1),
+                // rooms below their own share of the heat loss at flow_needed_C
+                underheated_at_flow_needed: needed.house.underheated.map(function(f) {
+                    return { name: a.names[f.id], output_W: r(f.output_at_flow, 0), needed_W: r(f.zone_heat, 0), flow_on_its_own_C: r(f.zone, 1) };
+                }),
                 heat_pump: "Vaillant aroTHERM plus "+h.scop.kw+" kW",
                 space_heating_SCOP: r(h.scop.space_scop, 2),
                 hot_water_kWh: r(h.scop.water_kwh, 0),
@@ -365,8 +371,10 @@ var plan_file = (function() {
         out.push("Space heating     "+dp(b.space_heating_kWh,0)+" kWh/yr at "+dp(x.conditions.degree_days,0)+" degree days");
         if (h) {
             out.push("Emitters          "+dp(h.emitter_output_W,0)+" W at "+dp(h.mean_water_temperature_C,1)+" C mean water, "+dp(h.flow_temperature_C,1)+" C flow");
-            out.push("  flow needed     "+dp(h.flow_needed_zone_C,1)+" C for the zone heat losses"+
-                (h.flow_needed_room_C===null || h.flow_needed_zone_C===null ? "" : ", "+dp(h.flow_needed_room_C,1)+" C for the room heat losses (uplift "+(h.flow_needed_room_C-h.flow_needed_zone_C>=0 ? "+" : "")+dp(h.flow_needed_room_C-h.flow_needed_zone_C,1)+" C)"));
+            out.push("  flow needed     "+(h.flow_needed_C===null ? "over 90 C" : dp(h.flow_needed_C,1)+" C")+" for the building heat loss, all rooms together");
+            if (h.underheated_at_flow_needed.length) out.push("  underheated     "+h.underheated_at_flow_needed.map(function(u) {
+                return u.name+" "+u.output_W+" of "+u.needed_W+" W";
+            }).join(", ")+" at that");
             out.push("Hot water         "+dp(h.hot_water_kWh,0)+" kWh/yr"+(h.hot_water_estimated ? ", estimated from floor area" : ""));
             out.push("Performance       SPF "+dp(h.SPF,2)+" ("+h.heat_pump+", declared SCOP: space "+dp(h.space_heating_SCOP,2)+", hot water "+dp(h.hot_water_SCOP,2)+")");
         } else {

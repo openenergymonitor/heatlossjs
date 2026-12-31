@@ -471,3 +471,63 @@ func TestAirPermeabilityTestEnvelope(t *testing.T) {
 		}
 	}
 }
+
+// The flow temperature needed is set on the whole house, not the room that needs most: a room
+// whose own emitters are too small for it is noted as underheated at that flow temperature
+func TestFlowNeededWholeHouse(t *testing.T) {
+	// a small radiator in the hall: the living room's large one covers most of the house
+	text := strings.Replace(smallHouse, `"temperature": 18}`, `"temperature": 18, "radiators": [{"name": "K1 400x300", "heat50k": 200}]}`, 1)
+	var out strings.Builder
+	if err := calcCommand(&out, []string{writeTemp(t, text), "-json"}); err != nil {
+		t.Fatal(err)
+	}
+	var r struct {
+		Building struct {
+			HeatLoss float64 `json:"heat_loss_W"`
+		}
+		Heating struct {
+			FlowNeeded  *float64 `json:"flow_needed_C"`
+			Underheated []struct {
+				Name      string
+				Output    float64 `json:"output_W"`
+				Needed    float64 `json:"needed_W"`
+				OnItsOwnC *float64 `json:"flow_on_its_own_C"`
+			} `json:"underheated_at_flow_needed"`
+		}
+		Rooms []struct {
+			Name string
+			Flow *float64 `json:"flow_temperature_needed_C"`
+		}
+	}
+	if err := json.Unmarshal([]byte(out.String()), &r); err != nil {
+		t.Fatal(err)
+	}
+	h := r.Heating
+	if h.FlowNeeded == nil || len(h.Underheated) != 1 || h.Underheated[0].Name != "Hall" {
+		t.Fatalf("got %+v", h)
+	}
+	u := h.Underheated[0]
+	if u.Output >= u.Needed || u.OnItsOwnC == nil || *u.OnItsOwnC <= *h.FlowNeeded {
+		t.Errorf("the hall should be short at %v C and need more on its own: %+v", *h.FlowNeeded, u)
+	}
+	// the whole house figure is below the room that needs most
+	highest := 0.0
+	for _, room := range r.Rooms {
+		if room.Flow != nil && *room.Flow > highest {
+			highest = *room.Flow
+		}
+	}
+	if *h.FlowNeeded >= highest {
+		t.Errorf("flow needed %v C is not below the highest room, %v C", *h.FlowNeeded, highest)
+	}
+
+	out.Reset()
+	if err := calcCommand(&out, []string{writeTemp(t, text)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"for the building heat loss, all rooms together", "underheated     Hall", "Hall: underheated"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in\n%s", want, out.String())
+		}
+	}
+}

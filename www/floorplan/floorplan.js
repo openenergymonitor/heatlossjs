@@ -493,7 +493,8 @@ var app = Vue.createApp({
             });
             return Object.keys(by).map(function(k) { return by[k]; }).sort(function(a, b) { return b.heat50k-a.heat50k || (a.name<b.name ? -1 : 1); });
         },
-        // Flow temperature the emitters on the plan need for the zone and the room heat losses
+        // Flow temperature the emitters on the plan need for the building heat loss, all rooms
+        // together, and what each room would need on its own
         emitter_flow: function() {
             if (!this.calc) return null;
             JSON.stringify(this.plan);
@@ -2636,20 +2637,18 @@ var app = Vue.createApp({
 
 if (cooling) cooling.register(app);
 
-// What the individual room heat losses ask of the flow temperature, over the zone heat losses
-// flow: from auto_sizer.required_flow(), design: design flow temperature
-app.component('flow-uplift', {
-    props: ['flow', 'design', 'rooms'],
-    template: '#flow-uplift-template',
-    computed: {
-        uplift: function() { return this.flow.room===null ? null : Math.max(0, this.flow.room-this.design); }
-    },
+// The flow temperature needed for the building heat loss, all rooms together, and the rooms left
+// underheated at it. flow: from auto_sizer.required_flow(), design: the flow temperature now,
+// room_values: show each room's EN 12831 room value too
+app.component('flow-needed', {
+    props: ['flow', 'design', 'rooms', 'room_values'],
+    template: '#flow-needed-template',
     methods: {
         name: function(id) {
             var r = this.rooms.filter(function(r) { return r.id==id; })[0];
             return r ? r.name : "";
         },
-        temp: function(v) { return v===null ? "over 90" : v.toFixed(1); }
+        temp: function(v) { return v===null || v===undefined ? "over 90" : v.toFixed(1); }
     }
 });
 
