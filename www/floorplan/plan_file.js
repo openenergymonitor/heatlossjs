@@ -283,6 +283,9 @@ var plan_file = (function() {
 
         if (!rooms.length) warnings.push("There are no heated rooms");
         if (en && h.vent && h.vent.missing_q50) warnings.push('EN 12831 ventilation has no air permeability test result ("ventilation.q50"): only the minimum air changes are included');
+        if (en && h.vent && h.vent.uncorrected) warnings.push('The air permeability test result is used without its test envelope area ("ventilation.test_envelope_area"): '+
+            'q50 is the measured leakage divided by the envelope area of the test, here applied to '+r(h.vent.envelope_area, 1)+' m2. '+
+            'If the test envelope was larger (party walls, ground floor), only part of the measured leakage is counted. Enter the area from the test report');
         var none = rooms.filter(function(x) { return x.emitters_needed_W===null; });
         if (has_emitters && none.length) warnings.push("Without emitters, heated by the rooms next to them: "+none.map(function(x) { return x.name; }).join(", "));
         rooms.forEach(function(x) {
@@ -300,7 +303,8 @@ var plan_file = (function() {
             conditions: {
                 outside_C: r(cfg.T.external, 1),
                 degree_days: r(cfg.degreedays, 0),
-                ventilation: en ? "EN 12831 (rooms on their "+(plan.ventilation.room_heat_basis=="zone" ? "zone" : "room")+" values)" : "air changes per room"
+                ventilation: en ? "EN 12831 (rooms on their "+(plan.ventilation.room_heat_basis=="zone" ? "zone" : "room")+" values)" : "air changes per room",
+                air_permeability: en && h.vent ? air_permeability(h.vent) : null
             },
             building: {
                 heat_loss_W: r(h.building_heatloss, 0),
@@ -330,6 +334,20 @@ var plan_file = (function() {
         };
     }
 
+    // The air permeability test result and its test envelope correction, in figures
+    function air_permeability(v) {
+        function r(x, n) { return x===null || x===undefined ? null : Math.round(x*Math.pow(10,n))/Math.pow(10,n); }
+        return {
+            test_q50: v.q50_test,                         // m3/h.m2 at 50 Pa, as on the test report
+            test_envelope_m2: v.test_envelope_area,       // envelope area of the test, null if not entered
+            leakage_50Pa_m3h: r(v.leak50, 0),             // total leakage through the envelope at 50 Pa
+            envelope_m2: r(v.envelope_area, 1),           // leakage envelope here
+            q50_used: r(v.q_env50, 2),
+            corrected: v.correction!==null,
+            uncorrected: v.uncorrected
+        };
+    }
+
     // The report as text. by_room: with what each room loses heat through
     function report_text(x, by_room) {
         function pad(s, n, right) { s = s===null || s===undefined ? "-" : String(s); while (s.length<n) s = right ? " "+s : s+" "; return s; }
@@ -338,6 +356,12 @@ var plan_file = (function() {
         out.push(x.project_name || "Untitled", "");
         out.push("Heat loss         "+dp(b.heat_loss_W,0)+" W"+(b.heat_loss_W_per_m2===null ? "" : " ("+dp(b.heat_loss_W_per_m2,1)+" W/m2 over "+dp(b.heated_area_m2,1)+" m2)")+" at "+dp(x.conditions.outside_C,1)+" C outside");
         out.push("  ventilation     "+dp(b.ventilation_W,0)+" W, "+x.conditions.ventilation);
+        var ap = x.conditions.air_permeability;
+        if (ap && ap.test_q50!==null) {
+            out.push("  air permeability "+(ap.corrected
+                ? "q50 "+ap.test_q50+" x "+ap.test_envelope_m2+" m2 test envelope = "+dp(ap.leakage_50Pa_m3h,0)+" m3/h at 50 Pa, over "+dp(ap.envelope_m2,1)+" m2 here = "+dp(ap.q50_used,2)+" m3/h.m2"
+                : "q50 "+ap.test_q50+" m3/h.m2 used uncorrected, over "+dp(ap.envelope_m2,1)+" m2: no test envelope area"));
+        }
         out.push("Space heating     "+dp(b.space_heating_kWh,0)+" kWh/yr at "+dp(x.conditions.degree_days,0)+" degree days");
         if (h) {
             out.push("Emitters          "+dp(h.emitter_output_W,0)+" W at "+dp(h.mean_water_temperature_C,1)+" C mean water, "+dp(h.flow_temperature_C,1)+" C flow");

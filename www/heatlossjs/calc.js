@@ -435,12 +435,17 @@ function ventilation_en12831() {
     // ------------------------------------------------------------------------------------
     // Air permeability at 50 Pa, m3/h per m2 of envelope area
     // ------------------------------------------------------------------------------------
-    // Test result, corrected for a different envelope area used in the test
-    // (e.g the test included party walls that are not part of the envelope here).
+    // A test measures the building's total leakage at 50 Pa. Its q50 is that total divided by the
+    // envelope area the tester used, often with party walls and the ground floor included, which can
+    // be much larger than the leakage envelope here. The total is kept: q50 x test envelope area,
+    // spread over the envelope here. Used unchanged, the q50 counts only part of the measured leakage.
     // Without a test result there is no infiltration, only the minimum air flows: flagged as missing_q50.
+    // A test result without the test envelope area is used unchanged and flagged as uncorrected.
     var missing_q50 = !(1*v.q50>0);
     var q_env50 = missing_q50 ? 0 : 1*v.q50;
-    if (v.test_envelope_area>0 && A_env_z>0) q_env50 = q_env50 * v.test_envelope_area / A_env_z;
+    var test_area = 1*v.test_envelope_area>0 ? 1*v.test_envelope_area : 0;
+    var corrected = !missing_q50 && test_area>0 && A_env_z>0;
+    if (corrected) q_env50 = q_env50 * test_area / A_env_z;
 
     var fqv_z = 1*v.fqv;
     var ffac_z = 1*v.ffac;
@@ -547,6 +552,11 @@ function ventilation_en12831() {
 
     house.vent = {
         missing_q50: missing_q50,
+        uncorrected: !missing_q50 && !corrected,   // test result used without the test envelope correction
+        q50_test: missing_q50 ? null : 1*v.q50,     // as on the test report
+        test_envelope_area: test_area>0 ? test_area : null,
+        leak50: q_env50 * A_env_z,                  // total leakage through the envelope at 50 Pa (m3/h)
+        correction: corrected ? q_env50 / v.q50 : null,
         envelope_area: A_env_z,
         q_env50: q_env50,
         n50: V_z>0 ? q_env50 * A_env_z / V_z : 0,

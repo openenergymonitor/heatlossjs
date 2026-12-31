@@ -164,7 +164,9 @@ Never present an assumed value as if it was read from a drawing.
 
 ## Ventilation
 
-By default each room has its own `ach`. With an air permeability test result, EN 12831 can be used instead: `"ventilation_method": "en12831"` and `"ventilation": { "q50": 5 }` in the plan (m³/h per m² at 50 Pa). Do not guess a q50. With mechanical ventilation set `heat_recovery` (%) in `ventilation`, and the flows `qv_sup` and `qv_exh` (m³/h) of each room.
+By default each room has its own `ach`. With an air permeability test result, EN 12831 can be used instead: `"ventilation_method": "en12831"` and `"ventilation": { "q50": 5, "test_envelope_area": 240 }` in the plan (m³/h per m² at 50 Pa, and m²). Do not guess a q50.
+
+Always enter `test_envelope_area` with a test result, and ask for it if the report is not to hand: it is on the report, next to q50. The test measures the total leakage of the building, and q50 is that total divided by the envelope area the tester used, which often includes party walls and the ground floor. The calculation keeps the total and spreads it over its own leakage envelope. Without the test area, q50 is applied to the smaller envelope here and only part of the measured leakage is counted: in a terrace or flat the ventilation heat loss can come out at half or less. `calc` warns when it is missing, and shows the correction on the "air permeability" line. If the report gives n50 instead, the total leakage is n50 × the test volume. With mechanical ventilation set `heat_recovery` (%) in `ventilation`, and the flows `qv_sup` and `qv_exh` (m³/h) of each room.
 
 ## Emitters
 

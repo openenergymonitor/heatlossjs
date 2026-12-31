@@ -425,3 +425,49 @@ func TestUnderfloorHeating(t *testing.T) {
 		t.Errorf("got %v W at 0, 5 and 10 K", heat)
 	}
 }
+
+// An air permeability test result needs its test envelope area: without it the result is used
+// uncorrected, with a warning; with it the measured total leakage is kept
+func TestAirPermeabilityTestEnvelope(t *testing.T) {
+	plan := func(ventilation string) string {
+		return strings.Replace(smallHouse, `"project_name": "Small",`,
+			`"project_name": "Small", "ventilation_method": "en12831", "ventilation": `+ventilation+`,`, 1)
+	}
+	var out strings.Builder
+	if err := calcCommand(&out, []string{writeTemp(t, plan(`{"q50": 5}`))}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"without its test envelope area", "used uncorrected"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in\n%s", want, out.String())
+		}
+	}
+
+	out.Reset()
+	if err := calcCommand(&out, []string{writeTemp(t, plan(`{"q50": 5, "test_envelope_area": 200}`)), "-json"}); err != nil {
+		t.Fatal(err)
+	}
+	var r struct {
+		Conditions struct {
+			AirPermeability struct {
+				Leakage   float64 `json:"leakage_50Pa_m3h"`
+				Envelope  float64 `json:"envelope_m2"`
+				Used      float64 `json:"q50_used"`
+				Corrected bool
+			} `json:"air_permeability"`
+		}
+		Warnings []string
+	}
+	if err := json.Unmarshal([]byte(out.String()), &r); err != nil {
+		t.Fatal(err)
+	}
+	ap := r.Conditions.AirPermeability
+	if !ap.Corrected || ap.Leakage != 1000 || math.Abs(ap.Used*ap.Envelope-1000) > 1 {
+		t.Errorf("got %+v, want 5 x 200 = 1000 m3/h kept over the envelope", ap)
+	}
+	for _, w := range r.Warnings {
+		if strings.Contains(w, "test envelope") {
+			t.Error(w)
+		}
+	}
+}
