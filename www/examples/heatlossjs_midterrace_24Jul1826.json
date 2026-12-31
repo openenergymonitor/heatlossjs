@@ -1193,6 +1193,7 @@
       "orientation": "",
       "width": 0.9,
       "height": 1.3,
+      "subtractfrom": 32,
       "A": 1.1700000000000002,
       "uvalue": 2.8,
       "wk": 3.2760000000000002
