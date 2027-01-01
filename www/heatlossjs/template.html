@@ -157,7 +157,7 @@
               <td colspan="2" class="unit">The test measures the total leakage of the building: q50 is that total divided by the envelope area of the test, which often includes party walls and the ground floor. The total is kept and spread over the leakage envelope here.</td>
             </tr>
             <tr>
-              <td title="Small openings sealed for the test, e.g. a letterbox or cat flap (EN 12831-1 formula 32): each cm2 adds 2 m3/h at 50 Pa to the measured leakage. 0 if nothing was sealed.">Small openings sealed in test</td>
+              <td title="Small openings sealed for the test (EN ISO 9972 method B), e.g. flues or lift shaft vents, but not trickle vents (ATDs), which are entered for each room (EN 12831-1 formula 32): each cm2 adds 2 m3/h at 50 Pa to the measured leakage. 0 if nothing was sealed.">Small openings sealed in test</td>
               <td><input style="width: 60px" type="text" v-model.number="ventilation.small_openings_area" @change="update" @focus="focus" /><span class="unit">cm2, formula 32</span></td>
             </tr>
             <tr v-if="house.vent && house.vent.uncorrected">
