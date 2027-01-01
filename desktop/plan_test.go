@@ -60,8 +60,8 @@ func TestCalc(t *testing.T) {
 	// Living, defaults, 20 C inside, -3 C outside, 10 C ground, 18 C hall:
 	//   external walls (5+4+5)*2.4 - 1.44 = 32.16 m2 * 0.3 * 23 = 221.9
 	//   window 1.44*1.6*23 = 53.0, roof 20*0.15*23 = 69, floor 20*0.6*10 = 120
-	//   wall to hall 4*2.4*1.7*2 = 32.6, air 0.33*0.5*48*23 = 182.2. Total 678.7
-	if len(r.Rooms) != 2 || r.Rooms[0].Name != "Living" || r.Rooms[0].HeatLoss != 679 {
+	//   wall to hall 4*2.4*1.7*2 = 32.6, air 0.34*0.5*48*23 = 187.7. Total 684.2
+	if len(r.Rooms) != 2 || r.Rooms[0].Name != "Living" || r.Rooms[0].HeatLoss != 684 {
 		t.Errorf("got %+v", r.Rooms)
 	}
 	sum := r.Building.Ventilation

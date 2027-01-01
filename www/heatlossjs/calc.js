@@ -4,7 +4,9 @@
 
 function calculate() {
     
-    var air_change_factor = 0.33
+    // Density x specific heat capacity of air, Wh/(m3.K): EN 12831-1:2017 B.2.8
+    // (moist air at 18-22 °C at sea level is 0.334-0.339)
+    var air_change_factor = 0.34
 
     config.house = {
         heatloss: 0,
@@ -382,13 +384,18 @@ function ventilation_defaults(cfg) {
         ffac: 8,                   // adjustment for the number of exposed facades: 12 for 1, 8 for more than 1
         fdir: 2,                   // orientation factor, B.2.14
         room_heat_basis: "room",   // room heat loss from the "room" (formula 17) or "zone" (formula 16) flow
-        heat_recovery: 0,          // %, heat recovery efficiency of mechanical supply air (e.g MVHR), 0 for none
-        envelope: { external: true, ground: true }  // boundaries that make up the leakage envelope
+        heat_recovery: 0,          // %, heat recovery efficiency of mechanical supply air (e.g MVHR) at the design external temperature
+                                   // (formula 37), 0 for none. Lower than rated if frost protection or defrost reduces or bypasses it
+        envelope: { external: true, ground: true, unheated: true }  // boundaries that make up the leakage envelope
     };
     for (var z in defaults) {
         if (v[z]==undefined) v[z] = JSON.parse(JSON.stringify(defaults[z]));
     }
-    if (v.envelope==null || typeof v.envelope!="object") v.envelope = { external: true, ground: true };
+    // Leakage envelope (6.3.3.6): surfaces to external air and to unheated spaces, and floors to the ground
+    // when the air test included them. Not surfaces to neighbouring heated buildings.
+    // Only new files get unheated by default: older files often entered party walls as unheated,
+    // from before the neighbour boundary, so a saved envelope setting is kept as it is.
+    if (v.envelope==null || typeof v.envelope!="object") v.envelope = { external: true, ground: true, unheated: true };
     for (var z in cfg.rooms) {
         var room = cfg.rooms[z];
         if (room.n_min==undefined) room.n_min = 0.5;   // minimum air change rate (1/h)
@@ -402,12 +409,16 @@ function ventilation_defaults(cfg) {
 // =========================================
 // EN 12831-1:2017 ventilation calculation (6.3.3.3, standard method)
 // Port of https://openenergymonitor.org/tools/ventilation_12831
-// The whole building is treated as one ventilation zone with no air transfer between rooms
-// (transfer air from other heated rooms is taken to arrive at room temperature) and no open windows.
+// The whole building is treated as one ventilation zone with no open windows.
 // Mechanical supply air enters at the temperature after heat recovery, which is set from the
-// extract air temperature (the extract-flow weighted mean of the room temperatures).
+// extract air temperature (the extract-flow weighted mean of the room temperatures), formulas 37 and 38.
+// Transfer air: a room that has more air extracted (or burnt) than supplied to it is taken to get the
+// difference from other rooms. Which rooms is not known here, so it arrives at a mean temperature:
+// of the rooms with more air supplied than extracted, weighted by that surplus, and for any part the
+// supply does not cover, of the rooms the outside air comes into, weighted by their leakage and ATD flow.
 // Sets room.vent.qv_room (formula 17) and room.vent.qv_zone (formula 16) in m3/h, as equivalent
-// external air flows: the supply air term qv_sup.(T_int - T_sup) is added as qv_sup.(T_int - T_sup)/(T_int - T_e).
+// external air flows: the supply air term qv_sup.(T_int - T_sup) is added as qv_sup.(T_int - T_sup)/(T_int - T_e),
+// and the transfer air term the same way.
 // =========================================
 function ventilation_en12831() {
     var v = config.ventilation;
@@ -452,13 +463,13 @@ function ventilation_en12831() {
     var fdir_z = 1*v.fdir;
 
     // ratio between the minimum air flows of the single rooms and the resulting air flow of the zone
-    // 1 for a single room, 0.5 for more than one room (Table B.2.9)
+    // 1 for a single room, 0.5 for more than one room (B.2.9, Table B.5)
     var fi_z = n_rooms>1 ? 0.5 : 1.0;
 
-    // Pressure exponent for leakages (B.2.14)
+    // Pressure exponent for leakages (B.2.13)
     var v_leak_z = 0.67;
 
-    // Formula 30: ATD air flow at 50 Pa, design pressure difference of the ATDs taken as 4 Pa
+    // Formula 30: ATD air flow at 50 Pa, design pressure difference of the ATDs taken as 4 Pa (B.2.12)
     var qv_ATD_50_z = qv_ATD_design_z * Math.pow(50 / 4, v_leak_z);
 
     // Formula 22: ATD authority
@@ -498,17 +509,47 @@ function ventilation_en12831() {
     var eta_rec = Math.min(Math.max((1*v.heat_recovery || 0) / 100, 0), 1);
     var T_sup = T_e + eta_rec * (T_extract - T_e);
 
+    // External air flow into each room through leakages and ATDs (formula 19), and its mechanical air flows
+    var R = {};
     for (var z in config.rooms) {
         var room = config.rooms[z];
-        var qv_exh_i = 1*room.qv_exh || 0;
-        var qv_comb_i = 1*room.qv_comb || 0;
-        var qv_sup_i = 1*room.qv_sup || 0;
-        var qv_transfer_ij = 0;
-
-        // Formula 19: external air flow into the room through leakages and ATDs
+        var r = R[z] = {
+            exh: 1*room.qv_exh || 0,
+            comb: 1*room.qv_comb || 0,
+            sup: 1*room.qv_sup || 0
+        };
         var leak_i = A_env_z>0 ? qv_leak_z * (room.envelope_area / A_env_z) : 0;
         var ATD_i = qv_ATD_design_z>0 ? qv_ATD_z * ((1*room.qv_ATD || 0) / qv_ATD_design_z) : 0;
-        var qv_leak_ATD_i = leak_i + ATD_i;
+        r.leak_ATD = leak_i + ATD_i;
+        // air taken from the room that is not supplied to it comes in as transfer air,
+        // air supplied to it that is not taken out moves on to other rooms
+        r.transfer = Math.max(r.exh + r.comb - r.sup, 0);
+        r.surplus = Math.max(r.sup - r.exh - r.comb, 0);
+    }
+
+    // Temperature of the transfer air
+    var S = 0, S_T = 0, D = 0, L = 0, L_T = 0;
+    for (var z in config.rooms) {
+        var T_i = config.rooms[z].temperature;
+        S += R[z].surplus; S_T += R[z].surplus * T_i;
+        D += R[z].transfer;
+        if (R[z].transfer==0) { L += R[z].leak_ATD; L_T += R[z].leak_ATD * T_i; }
+    }
+    var T_transfer = T_extract;
+    if (D>0) {
+        var from_supply = Math.min(S, D), from_outside = D - from_supply;
+        var T_S = S>0 ? S_T / S : T_extract;
+        var T_L = L>0 ? L_T / L : T_extract;
+        T_transfer = (from_supply * T_S + from_outside * T_L) / D;
+    }
+
+    for (var z in config.rooms) {
+        var room = config.rooms[z];
+        var qv_exh_i = R[z].exh;
+        var qv_comb_i = R[z].comb;
+        var qv_sup_i = R[z].sup;
+        var qv_transfer_ij = R[z].transfer;
+        var qv_leak_ATD_i = R[z].leak_ATD;
 
         // 6.3.3.3.2 External air flow into the room through the building envelope (with orientation factor)
         var qv_env_i = 0;
@@ -523,15 +564,17 @@ function ventilation_en12831() {
         // 6.3.3.3.3 Technical air flow into the room
         var qv_techn_i = Math.max(qv_sup_i + qv_transfer_ij, qv_exh_i + qv_comb_i);
 
-        // Supply air term as an equivalent external air flow
+        // Supply and transfer air terms as equivalent external air flows.
+        // Transfer air warmer than the room lowers its heat loss, as in formula 17
         var dT_i = room.temperature - T_e;
         var qv_sup_eq_i = dT_i>0 ? qv_sup_i * (room.temperature - T_sup) / dT_i : 0;
+        var qv_transfer_eq_i = dT_i>0 ? qv_transfer_ij * (room.temperature - T_transfer) / dT_i : 0;
 
-        // Formula 17 (room) and 16 (zone), with no air transfer term
+        // Formula 17 (room) and 16 (zone)
         var qv_room_base = Math.max(qv_env_i, qv_min_i - qv_techn_i);
         var qv_zone_base = Math.max(qv_leak_ATD_i, fi_z * qv_min_i - qv_techn_i);
-        var qv_room = qv_room_base + qv_sup_eq_i;
-        var qv_zone = qv_zone_base + qv_sup_eq_i;
+        var qv_room = qv_room_base + qv_sup_eq_i + qv_transfer_eq_i;
+        var qv_zone = qv_zone_base + qv_sup_eq_i + qv_transfer_eq_i;
 
         room.vent = {
             qv_leak_ATD: qv_leak_ATD_i,
@@ -539,6 +582,8 @@ function ventilation_en12831() {
             qv_min: qv_min_i,
             qv_sup: qv_sup_i,
             qv_sup_eq: qv_sup_eq_i,
+            qv_transfer: qv_transfer_ij,
+            qv_transfer_eq: qv_transfer_eq_i,
             qv_room: qv_room,
             qv_zone: qv_zone,
             ach_room: room.volume>0 ? qv_room / room.volume : 0,
@@ -568,6 +613,8 @@ function ventilation_en12831() {
         qv_exh_z: qv_exh_z,
         T_extract: T_extract,
         T_sup: T_sup,
+        qv_transfer_z: D,
+        T_transfer: T_transfer,
         ach_z: V_z>0 ? qv_env_z / V_z : 0
     };
 }

@@ -186,7 +186,7 @@
               </td>
             </tr>
             <tr>
-              <td title="Heat recovery efficiency of the mechanical supply air (MVHR). Supply air enters at T_e + efficiency x (extract air temperature - T_e).">MVHR heat recovery efficiency</td>
+              <td title="Heat recovery efficiency of the mechanical supply air (MVHR) at the design external temperature (EN 12831-1 formula 37). Supply air enters at T_e + efficiency x (extract air temperature - T_e). Use less than the rated efficiency if frost protection or defrost reduces or bypasses the heat recovery in cold weather, 0 if it is bypassed.">MVHR heat recovery efficiency</td>
               <td><input style="width: 60px" type="text" v-model.number="ventilation.heat_recovery" @change="update" @focus="focus" /> <span class="unit">%</span></td>
             </tr>
             <tr>
@@ -209,6 +209,7 @@
             <tr><td>Zone air flow</td><td>{{ toFixed(house.vent.qv_env_z, 0) }} <span class="unit">m3/h</span> ({{ toFixed(house.vent.ach_z, 2) }} ACH)</td></tr>
             <tr v-if="house.vent.qv_sup_z>0 || house.vent.qv_exh_z>0"><td>Mechanical supply / extract</td><td>{{ toFixed(house.vent.qv_sup_z, 0) }} / {{ toFixed(house.vent.qv_exh_z, 0) }} <span class="unit">m3/h</span></td></tr>
             <tr v-if="house.vent.qv_sup_z>0"><td>Supply air temperature</td><td>{{ toFixed(house.vent.T_sup, 1) }} <span class="unit">°C</span></td></tr>
+            <tr v-if="house.vent.qv_transfer_z>0"><td title="Air extracted from rooms beyond what is supplied to them, coming from other rooms">Transfer air</td><td>{{ toFixed(house.vent.qv_transfer_z, 0) }} <span class="unit">m3/h</span> at {{ toFixed(house.vent.T_transfer, 1) }} <span class="unit">°C</span></td></tr>
             <tr><td>f<sub>i-z</sub></td><td>{{ house.vent.fi_z }}</td></tr>
             <tr><td>Ventilation heat loss, sum of rooms</td><td>{{ toFixed(house.ventilation_heat_room, 0) }} <span class="unit">W</span></td></tr>
             <tr><td>Ventilation heat loss, zone</td><td>{{ toFixed(house.ventilation_heat_zone, 0) }} <span class="unit">W</span></td></tr>

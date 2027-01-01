@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ffffff">
 <title>HeatLoss.js floor plan</title>
-<link rel="stylesheet" type="text/css" href="floorplan/floorplan.css?v=67" />
+<link rel="stylesheet" type="text/css" href="floorplan/floorplan.css?v=68" />
 <script>
 // The browser can keep this page without asking the server again, so a new ?v= on its scripts
 // would not be seen. Check the page on the server and reload once if it loads newer files.
@@ -680,7 +680,7 @@
             <p class="fp-warn" v-else-if="calc && calc.house.vent && calc.house.vent.uncorrected">Enter the envelope area of the test. Without it q50 is applied to the {{ fmt(calc.house.vent.envelope_area,1) }} m² leakage envelope here: if the test envelope was larger, only part of the measured leakage is counted and the ventilation heat loss is too low, often by half or more in a terrace or flat.</p>
             <p class="fp-muted" v-else-if="calc && calc.house.vent && calc.house.vent.correction!==null">{{ plan.ventilation.q50 }} × {{ fmt(calc.house.vent.test_envelope_area,1) }} m² = {{ fmt(calc.house.vent.leak50) }} m³/h at 50 Pa, over {{ fmt(calc.house.vent.envelope_area,1) }} m² here = {{ fmt(calc.house.vent.q_env50,2) }} m³/h.m² used (×{{ fmt(calc.house.vent.correction,2) }}).</p>
             <div class="fp-grid2">
-              <div class="fp-field" title="Heat recovery efficiency of the mechanical supply air (MVHR). Supply air enters at T_e + efficiency x (extract air temperature - T_e). 0 for no heat recovery.">
+              <div class="fp-field" title="Heat recovery efficiency of the mechanical supply air (MVHR) at the design external temperature (EN 12831-1 formula 37). Supply air enters at T_e + efficiency x (extract air temperature - T_e). Use less than the rated efficiency if frost protection or defrost reduces or bypasses the heat recovery in cold weather, 0 if it is bypassed. 0 for no heat recovery.">
                 <label>MVHR heat recovery</label>
                 <div class="fp-unit"><input type="number" step="1" min="0" max="100" v-model.number="plan.ventilation.heat_recovery" @change="commit"><span>%</span></div>
               </div>
@@ -1023,6 +1023,7 @@
             <tr><td>Zone air flow <small class="fp-muted">through the envelope</small></td><td class="num">{{ fmt(calc.house.vent.qv_env_z) }} m³/h ({{ fmt(calc.house.vent.ach_z,2) }} ACH)</td></tr>
             <tr v-if="calc.house.vent.qv_sup_z>0 || calc.house.vent.qv_exh_z>0"><td>Mechanical supply / extract</td><td class="num">{{ fmt(calc.house.vent.qv_sup_z) }} / {{ fmt(calc.house.vent.qv_exh_z) }} m³/h</td></tr>
             <tr v-if="calc.house.vent.qv_sup_z>0"><td>Supply air temperature <small class="fp-muted">{{ fmt(calc.ventilation.heat_recovery) }}% heat recovery</small></td><td class="num">{{ fmt(calc.house.vent.T_sup,1) }}°C</td></tr>
+            <tr v-if="calc.house.vent.qv_transfer_z>0"><td>Transfer air <small class="fp-muted">into rooms with more extract than supply</small></td><td class="num">{{ fmt(calc.house.vent.qv_transfer_z) }} m³/h at {{ fmt(calc.house.vent.T_transfer,1) }}°C</td></tr>
             <tr><td>Ventilation heat loss, sum of rooms</td><td class="num">{{ fmt(calc.house.ventilation_heat_room) }} W</td></tr>
             <tr><td>Ventilation heat loss, zone</td><td class="num">{{ fmt(calc.house.ventilation_heat_zone) }} W</td></tr>
             <tr v-if="calc.ventilation.room_heat_basis=='room'"><td>Sum of room heat losses <small class="fp-muted">room values</small></td><td class="num">{{ fmt(calc.house.heatloss) }} W</td></tr>
@@ -1238,17 +1239,17 @@
     </details>
   </div>
 </script>
-<script type="text/javascript" src="heatlossjs/ufh.js?v=67"></script>
-<script type="text/javascript" src="heatlossjs/calc.js?v=67"></script>
-<script type="text/javascript" src="floorplan/floorplan_model.js?v=67"></script>
-<script type="text/javascript" src="floorplan/similar_systems.js?v=67"></script>
-<script type="text/javascript" src="floorplan/auto_sizer.js?v=67"></script>
-<script type="text/javascript" src="floorplan/ufh_designer.js?v=67"></script>
-<script type="text/javascript" src="floorplan/radiator_library.js?v=67"></script>
-<script type="text/javascript" src="floorplan/wall_check.js?v=67"></script>
-<script type="text/javascript" src="floorplan/plan_file.js?v=67"></script>
-<script type="text/javascript" src="floorplan/live_file.js?v=67"></script>
-<script type="text/javascript" src="cooling/cooling_panel.js?v=67"></script>
-<script type="text/javascript" src="floorplan/floorplan.js?v=67"></script>
+<script type="text/javascript" src="heatlossjs/ufh.js?v=68"></script>
+<script type="text/javascript" src="heatlossjs/calc.js?v=68"></script>
+<script type="text/javascript" src="floorplan/floorplan_model.js?v=68"></script>
+<script type="text/javascript" src="floorplan/similar_systems.js?v=68"></script>
+<script type="text/javascript" src="floorplan/auto_sizer.js?v=68"></script>
+<script type="text/javascript" src="floorplan/ufh_designer.js?v=68"></script>
+<script type="text/javascript" src="floorplan/radiator_library.js?v=68"></script>
+<script type="text/javascript" src="floorplan/wall_check.js?v=68"></script>
+<script type="text/javascript" src="floorplan/plan_file.js?v=68"></script>
+<script type="text/javascript" src="floorplan/live_file.js?v=68"></script>
+<script type="text/javascript" src="cooling/cooling_panel.js?v=68"></script>
+<script type="text/javascript" src="floorplan/floorplan.js?v=68"></script>
 </body>
 </html>
