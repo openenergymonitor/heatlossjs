@@ -718,7 +718,8 @@
               </div>
             </div>
             <p class="fp-muted" v-if="plan.ventilation.atd_method=='B2' || plan.ventilation.atd_method=='B3'">Tick ATD for the rooms with trickle vents: the zone total is shared between them in proportion to their volume.</p>
-            <p class="fp-warn" v-if="calc && calc.house.vent && calc.house.vent.atd_no_rooms">No rooms are ticked as having trickle vents, so the zone total is not included.</p>
+            <p class="fp-warn" v-if="plan.ventilation.atd_method=='B3'">B.3 assumes trickle vents are fitted and only their design flows are not known. For a home without trickle vents, e.g. with MVHR or to passivhaus, use B.1 with 0 for each room.</p>
+            <p class="fp-warn" v-if="calc && calc.house.vent && calc.house.vent.atd_no_rooms">No rooms are ticked as having trickle vents, so the zone total is not included. Without trickle vents, use B.1 with 0 for each room.</p>
             <div class="fp-field">
               <label>Leakage envelope includes</label>
               <div class="fp-row">

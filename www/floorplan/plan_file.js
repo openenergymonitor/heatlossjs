@@ -284,7 +284,9 @@ var plan_file = (function() {
 
         if (!rooms.length) warnings.push("There are no heated rooms");
         if (en && h.vent && h.vent.missing_q50) warnings.push('EN 12831 ventilation has no air permeability test result ("ventilation.q50"): only the minimum air changes are included');
-        if (en && h.vent && h.vent.atd_no_rooms) warnings.push('Trickle vents are set as a zone total ("ventilation.atd_method" '+h.vent.atd_method+'), but no room has "has_ATD": the zone total is not included');
+        if (en && h.vent && h.vent.atd_method=="B3") warnings.push('Trickle vent design flows are estimated with B.3 ("ventilation.atd_method"), 0.3 /h x the zone volume: this assumes trickle vents are fitted and only their flows are not known. '+
+            'Without trickle vents, e.g. with MVHR or to passivhaus, use "B1" with "qv_ATD" 0 for each room');
+        if (en && h.vent && h.vent.atd_no_rooms) warnings.push('Trickle vents are set as a zone total ("ventilation.atd_method" '+h.vent.atd_method+'), but no room has "has_ATD": the zone total is not included. Without trickle vents, use "B1" with "qv_ATD" 0 for each room');
         if (en && h.vent && h.vent.uncorrected) warnings.push('The air permeability test result is used without its test envelope area ("ventilation.test_envelope_area"): '+
             'q50 is the measured leakage divided by the envelope area of the test, here applied to '+r(h.vent.envelope_area, 1)+' m2. '+
             'If the test envelope was larger (party walls, ground floor), only part of the measured leakage is counted. Enter the area from the test report');
