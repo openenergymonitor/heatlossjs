@@ -386,6 +386,10 @@ function ventilation_defaults(cfg) {
         zone_height: "10",         // Table B.8 zone height band: "5" up to 5 m, "10" 5-10 m, "20" 10-20 m, "more" over 20 m
         above_50m: false,          // Table B.8: zone more than 50 m above ground level
         fqv: 0.05,                 // volume flow ratio, Table B.8
+        atd_method: "B1",          // trickle vent (ATD) design flows, B.2.12: "B1" entered for each room (qv_ATD),
+                                   // "B2" zone total (atd_total_z) shared by volume between the rooms with ATDs (has_ATD),
+                                   // "B3" zone total not known, estimated as 0.3 /h x zone volume and shared the same way
+        atd_total_z: 0,            // m3/h, zone total design flow of the ATDs for "B2"
         ffac: 8,                   // adjustment for the number of exposed facades: 12 for 1, 8 for more than 1
         fdir: 2,                   // orientation factor, B.2.14
         room_heat_basis: "room",   // room heat loss from the "room" (formula 17) or "zone" (formula 16) flow
@@ -409,6 +413,7 @@ function ventilation_defaults(cfg) {
         var room = cfg.rooms[z];
         if (room.n_min==undefined) room.n_min = 0.5;   // minimum air change rate (1/h)
         if (room.qv_ATD==undefined) room.qv_ATD = 0;   // design air flow of air terminal devices, e.g trickle vents (m3/h)
+        if (room.has_ATD==undefined) room.has_ATD = 1*room.qv_ATD>0;  // room has ATDs, for the B.2 and B.3 estimates
         if (room.qv_exh==undefined) room.qv_exh = 0;   // mechanical extract air flow (m3/h)
         if (room.qv_comb==undefined) room.qv_comb = 0; // combustion air flow, e.g open fire (m3/h)
         if (room.qv_sup==undefined) room.qv_sup = 0;   // mechanical supply air flow, e.g MVHR (m3/h)
@@ -471,9 +476,29 @@ function ventilation_en12831() {
         qv_exh_z += 1*room.qv_exh || 0;
         qv_comb_z += 1*room.qv_comb || 0;
         qv_sup_z += 1*room.qv_sup || 0;
-        qv_ATD_design_z += 1*room.qv_ATD || 0;
         n_rooms++;
     }
+
+    // ------------------------------------------------------------------------------------
+    // B.2.12 Design air flows of the external ATDs (e.g trickle vents)
+    // ------------------------------------------------------------------------------------
+    // B.1: entered for each room, the zone total is their sum.
+    // B.2: a zone total, shared between the rooms with ATDs in proportion to their volume.
+    // B.3: the zone total not known, taken as 0.3 /h x the zone volume (all rooms), shared as in B.2.
+    var atd_method = v.atd_method=="B2" || v.atd_method=="B3" ? v.atd_method : "B1";
+    var ATD = {};
+    var atd_total_estimated = null, V_ATD = 0;
+    if (atd_method=="B1") {
+        for (var z in config.rooms) ATD[z] = Math.max(1*config.rooms[z].qv_ATD || 0, 0);
+    } else {
+        atd_total_estimated = atd_method=="B3" ? 0.3 * V_z : Math.max(1*v.atd_total_z || 0, 0);
+        for (var z in config.rooms) if (config.rooms[z].has_ATD) V_ATD += config.rooms[z].volume;
+        for (var z in config.rooms) {
+            var room = config.rooms[z];
+            ATD[z] = room.has_ATD && V_ATD>0 ? (room.volume / V_ATD) * atd_total_estimated : 0;
+        }
+    }
+    for (var z in ATD) qv_ATD_design_z += ATD[z];
 
     // ------------------------------------------------------------------------------------
     // Air permeability at 50 Pa, m3/h per m2 of envelope area
@@ -554,7 +579,7 @@ function ventilation_en12831() {
             sup: 1*room.qv_sup || 0
         };
         var leak_i = A_env_z>0 ? qv_leak_z * (room.envelope_area / A_env_z) : 0;
-        var ATD_i = qv_ATD_design_z>0 ? qv_ATD_z * ((1*room.qv_ATD || 0) / qv_ATD_design_z) : 0;
+        var ATD_i = qv_ATD_design_z>0 ? qv_ATD_z * (ATD[z] / qv_ATD_design_z) : 0;
         r.leak_ATD = leak_i + ATD_i;
         // air taken from the room that is not supplied to it comes in as transfer air,
         // air supplied to it that is not taken out moves on to other rooms
@@ -612,6 +637,7 @@ function ventilation_en12831() {
         var qv_zone = qv_zone_base + qv_sup_eq_i + qv_transfer_eq_i;
 
         room.vent = {
+            qv_ATD_design: ATD[z],
             qv_leak_ATD: qv_leak_ATD_i,
             qv_env: qv_env_i,
             qv_min: qv_min_i,
@@ -645,6 +671,9 @@ function ventilation_en12831() {
         fqv: fqv_z,
         fe_z: fe_z,
         qv_ATD_design_z: qv_ATD_design_z,
+        atd_method: atd_method,
+        atd_total_estimated: atd_total_estimated,   // zone total for B.2 or B.3, null for B.1
+        atd_no_rooms: atd_method!="B1" && atd_total_estimated>0 && !(V_ATD>0),  // a zone total with no rooms ticked for it
         qv_env_z: qv_env_z,
         qv_sup_z: qv_sup_z,
         qv_exh_z: qv_exh_z,

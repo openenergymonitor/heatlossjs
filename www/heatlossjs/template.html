@@ -226,6 +226,30 @@
               <td><input style="width: 60px" type="text" v-model.number="ventilation.heat_recovery" @change="update" @focus="focus" /> <span class="unit">%</span></td>
             </tr>
             <tr>
+              <td title="Design air flows of the trickle vents or other external air terminal devices (ATDs), EN 12831-1 B.2.12">Trickle vent (ATD) design flows</td>
+              <td>
+                <select v-model="ventilation.atd_method" @change="update" @focus="focus">
+                  <option value="B1">Entered for each room (B.1)</option>
+                  <option value="B2">Zone total, shared by volume (B.2)</option>
+                  <option value="B3">Not known: 0.3 /h x zone volume (B.3)</option>
+                </select>
+              </td>
+            </tr>
+            <tr v-if="ventilation.atd_method=='B2'">
+              <td>Zone total ATD design flow</td>
+              <td><input style="width: 60px" type="text" v-model.number="ventilation.atd_total_z" @change="update" @focus="focus" /><span class="unit">m3/h</span></td>
+            </tr>
+            <tr v-if="ventilation.atd_method=='B3' && house.vent">
+              <td>Zone total ATD design flow</td>
+              <td>{{ toFixed(house.vent.atd_total_estimated, 1) }} <span class="unit">m3/h</span></td>
+            </tr>
+            <tr v-if="ventilation.atd_method=='B2' || ventilation.atd_method=='B3'">
+              <td colspan="2" class="unit">Tick ATD for the rooms with trickle vents: the zone total is shared between them in proportion to their volume.</td>
+            </tr>
+            <tr v-if="house.vent && house.vent.atd_no_rooms">
+              <td colspan="2" style="color:#c00">No rooms are ticked as having trickle vents, so the zone total is not included.</td>
+            </tr>
+            <tr>
               <td>Leakage envelope includes</td>
               <td>
                 <label v-for="(value,boundaryName) in T" style="margin-right:10px; white-space:nowrap">
@@ -285,7 +309,8 @@
           <td style="text-align: right;">Min ACH:</td>
           <td style="width: 65px;"><input type="text" v-model.number="room.n_min" @change="update" @focus="focus" /><span class="unit">/h</span></td>
           <td style="text-align: right;">ATD:</td>
-          <td style="width: 65px;"><input type="text" v-model.number="room.qv_ATD" @change="update" @focus="focus" /><span class="unit">m3/h</span></td>
+          <td style="width: 65px;" v-if="ventilation.atd_method!='B2' && ventilation.atd_method!='B3'"><input type="text" v-model.number="room.qv_ATD" @change="update" @focus="focus" /><span class="unit">m3/h</span></td>
+          <td style="width: 65px; white-space: nowrap" v-else title="Room has trickle vents: gets a share of the zone total by volume (B.2)"><input type="checkbox" v-model="room.has_ATD" @change="update" style="width:auto" /> {{ toFixed(room.vent.qv_ATD_design, 1) }}<span class="unit">m3/h</span></td>
           <td style="text-align: right;">Extract:</td>
           <td style="width: 65px;"><input type="text" v-model.number="room.qv_exh" @change="update" @focus="focus" /><span class="unit">m3/h</span></td>
           <td style="text-align: right;">Supply:</td>

@@ -334,9 +334,13 @@
                   <label>Min ACH</label>
                   <input type="number" step="0.1" min="0" v-model.number="selected_room.n_min" @change="commit">
                 </div>
-                <div class="fp-field" title="Design air flow of air terminal devices, e.g trickle vents, m³/h">
+                <div class="fp-field" v-if="plan.ventilation.atd_method!='B2' && plan.ventilation.atd_method!='B3'" title="Design air flow of air terminal devices, e.g trickle vents, m³/h">
                   <label>ATD</label>
                   <input type="number" step="1" min="0" v-model.number="selected_room.qv_ATD" @change="commit">
+                </div>
+                <div class="fp-field" v-else title="Room has trickle vents: gets a share of the zone total by volume (EN 12831 B.2). Set in Building.">
+                  <label>ATD</label>
+                  <div class="fp-row" style="padding-top:5px"><label class="fp-check"><input type="checkbox" v-model="selected_room.has_ATD" @change="commit"><template v-if="room_calc(selected_room) && room_calc(selected_room).vent"> {{ fmt(room_calc(selected_room).vent.qv_ATD_design,1) }} m³/h</template></label></div>
                 </div>
                 <div class="fp-field" title="Mechanical extract air flow, m³/h">
                   <label>Extract</label>
@@ -695,6 +699,26 @@
                 <div class="fp-muted" style="padding-top:5px">{{ fmt(calc.house.vent.qv_sup_z) }} / {{ fmt(calc.house.vent.qv_exh_z) }} m³/h<template v-if="calc.house.vent.qv_sup_z>0">, supply at {{ fmt(calc.house.vent.T_sup,1) }}°C</template></div>
               </div>
             </div>
+            <div class="fp-grid2">
+              <div class="fp-field" title="Design air flows of the trickle vents or other external air terminal devices (ATDs), EN 12831-1 B.2.12">
+                <label>Trickle vent (ATD) design flows</label>
+                <select v-model="plan.ventilation.atd_method" @change="commit">
+                  <option value="B1">Entered for each room (B.1)</option>
+                  <option value="B2">Zone total, shared by volume (B.2)</option>
+                  <option value="B3">Not known: 0.3 /h × zone volume (B.3)</option>
+                </select>
+              </div>
+              <div class="fp-field" v-if="plan.ventilation.atd_method=='B2'">
+                <label>Zone total</label>
+                <div class="fp-unit"><input type="number" step="1" min="0" v-model.number="plan.ventilation.atd_total_z" @change="commit"><span>m³/h</span></div>
+              </div>
+              <div class="fp-field" v-else-if="plan.ventilation.atd_method=='B3' && calc && calc.house.vent">
+                <label>Zone total</label>
+                <div class="fp-muted" style="padding-top:5px">{{ fmt(calc.house.vent.atd_total_estimated,1) }} m³/h</div>
+              </div>
+            </div>
+            <p class="fp-muted" v-if="plan.ventilation.atd_method=='B2' || plan.ventilation.atd_method=='B3'">Tick ATD for the rooms with trickle vents: the zone total is shared between them in proportion to their volume.</p>
+            <p class="fp-warn" v-if="calc && calc.house.vent && calc.house.vent.atd_no_rooms">No rooms are ticked as having trickle vents, so the zone total is not included.</p>
             <div class="fp-field">
               <label>Leakage envelope includes</label>
               <div class="fp-row">
@@ -1053,6 +1077,7 @@
             <tr><td>Total leakage at 50 Pa</td><td class="num">{{ fmt(calc.house.vent.leak50) }} m³/h</td></tr>
             <tr><td>Leakage envelope area</td><td class="num">{{ fmt(calc.house.vent.envelope_area,1) }} m²</td></tr>
             <tr><td>Air permeability used <small class="fp-muted" v-if="calc.house.vent.correction!==null">×{{ fmt(calc.house.vent.correction,2) }} the test result</small></td><td class="num">{{ fmt(calc.house.vent.q_env50,2) }} m³/h.m² @ 50 Pa</td></tr>
+            <tr v-if="calc.house.vent.qv_ATD_design_z>0"><td>Trickle vents (ATD) <small class="fp-muted">design flow, {{ calc.house.vent.atd_method }}</small></td><td class="num">{{ fmt(calc.house.vent.qv_ATD_design_z) }} m³/h</td></tr>
             <tr><td>n50</td><td class="num">{{ fmt(calc.house.vent.n50,2) }} /hr @ 50 Pa</td></tr>
             <tr><td>Zone air flow <small class="fp-muted">through the envelope</small></td><td class="num">{{ fmt(calc.house.vent.qv_env_z) }} m³/h ({{ fmt(calc.house.vent.ach_z,2) }} ACH)</td></tr>
             <tr v-if="calc.house.vent.qv_sup_z>0 || calc.house.vent.qv_exh_z>0"><td>Mechanical supply / extract</td><td class="num">{{ fmt(calc.house.vent.qv_sup_z) }} / {{ fmt(calc.house.vent.qv_exh_z) }} m³/h</td></tr>

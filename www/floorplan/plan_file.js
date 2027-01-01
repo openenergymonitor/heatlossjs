@@ -138,7 +138,7 @@ var plan_file = (function() {
                 if (!r.heated || !cr) return;
                 r.temperature = cr.temperature;
                 r.ach = cr.air_change_an_hour;
-                ['n_min','qv_ATD','qv_exh','qv_sup','qv_comb'].forEach(function(k) { if (cr[k]!==undefined) r[k] = cr[k]; });
+                ['n_min','qv_ATD','has_ATD','qv_exh','qv_sup','qv_comb'].forEach(function(k) { if (cr[k]!==undefined) r[k] = cr[k]; });
                 var old = r.radiators;
                 r.radiators = (cr.radiators||[]).map(function(rad, i) {
                     var q = { name: rad.name, heat50k: rad.heat50k, model: rad.model, m: rad.m, c: rad.c };
@@ -284,6 +284,7 @@ var plan_file = (function() {
 
         if (!rooms.length) warnings.push("There are no heated rooms");
         if (en && h.vent && h.vent.missing_q50) warnings.push('EN 12831 ventilation has no air permeability test result ("ventilation.q50"): only the minimum air changes are included');
+        if (en && h.vent && h.vent.atd_no_rooms) warnings.push('Trickle vents are set as a zone total ("ventilation.atd_method" '+h.vent.atd_method+'), but no room has "has_ATD": the zone total is not included');
         if (en && h.vent && h.vent.uncorrected) warnings.push('The air permeability test result is used without its test envelope area ("ventilation.test_envelope_area"): '+
             'q50 is the measured leakage divided by the envelope area of the test, here applied to '+r(h.vent.envelope_area, 1)+' m2. '+
             'If the test envelope was larger (party walls, ground floor), only part of the measured leakage is counted. Enter the area from the test report');
