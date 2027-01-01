@@ -496,16 +496,15 @@ function ventilation_en12831() {
     var qv_leak_z = (1 - a_ATD_z) * qv_env_z;
 
     // Supply air temperature after heat recovery
-    // Extract air temperature: extract-flow weighted mean room temperature (volume weighted without extract)
+    // Formula 38: extract air temperature, the extract-flow weighted mean room temperature.
+    // Without extract air there is no heat to recover: taken as T_e, so supply air enters at T_e
     var T_e = config.T.external;
-    var sum_w = 0, sum_wT = 0;
+    var sum_wT = 0;
     for (var z in config.rooms) {
         var room = config.rooms[z];
-        var w = qv_exh_z>0 ? (1*room.qv_exh || 0) : room.volume;
-        sum_w += w;
-        sum_wT += w * room.temperature;
+        sum_wT += (1*room.qv_exh || 0) * room.temperature;
     }
-    var T_extract = sum_w>0 ? sum_wT / sum_w : T_e;
+    var T_extract = qv_exh_z>0 ? sum_wT / qv_exh_z : T_e;
     var eta_rec = Math.min(Math.max((1*v.heat_recovery || 0) / 100, 0), 1);
     var T_sup = T_e + eta_rec * (T_extract - T_e);
 
