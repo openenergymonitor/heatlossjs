@@ -675,10 +675,16 @@
                 <div class="fp-unit"><input type="number" step="0.1" min="0" v-model.number="plan.ventilation.test_envelope_area" @change="commit"><span>m²</span></div>
               </div>
             </div>
+            <div class="fp-grid2">
+              <div class="fp-field" title="Small openings sealed for the test, e.g. a letterbox or cat flap (EN 12831-1 formula 32): each cm² adds 2 m³/h at 50 Pa to the measured leakage. 0 if nothing was sealed.">
+                <label>Small openings sealed in test</label>
+                <div class="fp-unit"><input type="number" step="1" min="0" v-model.number="plan.ventilation.small_openings_area" @change="commit"><span>cm²</span></div>
+              </div>
+            </div>
             <p class="fp-muted">Both are on the test report. The test measures the total leakage of the building: q50 is that total divided by the envelope area of the test, which often includes party walls and the ground floor. The total is kept and spread over the leakage envelope here.</p>
             <p class="fp-warn" v-if="!(plan.ventilation.q50>0)">Enter an air permeability test result: without one only the minimum air change rates are included.</p>
             <p class="fp-warn" v-else-if="calc && calc.house.vent && calc.house.vent.uncorrected">Enter the envelope area of the test. Without it q50 is applied to the {{ fmt(calc.house.vent.envelope_area,1) }} m² leakage envelope here: if the test envelope was larger, only part of the measured leakage is counted and the ventilation heat loss is too low, often by half or more in a terrace or flat.</p>
-            <p class="fp-muted" v-else-if="calc && calc.house.vent && calc.house.vent.correction!==null">{{ plan.ventilation.q50 }} × {{ fmt(calc.house.vent.test_envelope_area,1) }} m² = {{ fmt(calc.house.vent.leak50) }} m³/h at 50 Pa, over {{ fmt(calc.house.vent.envelope_area,1) }} m² here = {{ fmt(calc.house.vent.q_env50,2) }} m³/h.m² used (×{{ fmt(calc.house.vent.correction,2) }}).</p>
+            <p class="fp-muted" v-else-if="calc && calc.house.vent && calc.house.vent.correction!==null">{{ plan.ventilation.q50 }} × {{ fmt(calc.house.vent.test_envelope_area,1) }} m²<template v-if="calc.house.vent.small_openings_50>0"> + {{ fmt(calc.house.vent.small_openings_50) }} m³/h small openings</template> = {{ fmt(calc.house.vent.leak50) }} m³/h at 50 Pa, over {{ fmt(calc.house.vent.envelope_area,1) }} m² here = {{ fmt(calc.house.vent.q_env50,2) }} m³/h.m² used (×{{ fmt(calc.house.vent.correction,2) }}).</p>
             <div class="fp-grid2">
               <div class="fp-field" title="Heat recovery efficiency of the mechanical supply air (MVHR) at the design external temperature (EN 12831-1 formula 37). Supply air enters at T_e + efficiency x (extract air temperature - T_e). Use less than the rated efficiency if frost protection or defrost reduces or bypasses the heat recovery in cold weather, 0 if it is bypassed. 0 for no heat recovery.">
                 <label>MVHR heat recovery</label>
@@ -696,12 +702,8 @@
               </div>
             </div>
             <details class="fp-subsection" :open="sections.vent_advanced" @toggle="sections.vent_advanced=$event.target.open">
-              <summary>EN 12831 factors <small class="fp-muted">f<sub>qv</sub> {{ plan.ventilation.fqv }} · f<sub>dir</sub> {{ plan.ventilation.fdir }} · {{ plan.ventilation.room_heat_basis=='zone' ? 'zone' : 'room' }} values</small></summary>
+              <summary>EN 12831 factors <small class="fp-muted">f<sub>qv</sub> {{ calc && calc.house.vent ? calc.house.vent.fqv : plan.ventilation.fqv }} · f<sub>dir</sub> {{ plan.ventilation.fdir }} · {{ plan.ventilation.room_heat_basis=='zone' ? 'zone' : 'room' }} values</small></summary>
               <div class="fp-grid3">
-                <div class="fp-field" title="Volume flow ratio, EN 12831 Table B.8">
-                  <label>f<sub>qv</sub> (B.8)</label>
-                  <input type="number" step="0.01" min="0" v-model.number="plan.ventilation.fqv" @change="commit">
-                </div>
                 <div class="fp-field">
                   <label>Exposed facades</label>
                   <select v-model.number="plan.ventilation.ffac" @change="commit">
@@ -709,9 +711,40 @@
                     <option :value="8">More than 1</option>
                   </select>
                 </div>
+                <div class="fp-field" title="Volume flow ratio, EN 12831 Table B.8: looked up from the exposed facades, zone height and shielding, or entered">
+                  <label>f<sub>qv</sub> (B.8)</label>
+                  <select v-model="plan.ventilation.fqv_table" @change="commit">
+                    <option :value="true">From Table B.8</option>
+                    <option :value="false">Entered</option>
+                  </select>
+                  <input v-if="!plan.ventilation.fqv_table" type="number" step="0.01" min="0" v-model.number="plan.ventilation.fqv" @change="commit">
+                </div>
                 <div class="fp-field" title="Orientation factor, EN 12831 B.2.14">
                   <label>f<sub>dir</sub> (B.2.14)</label>
                   <input type="number" step="0.1" min="1" v-model.number="plan.ventilation.fdir" @change="commit">
+                </div>
+              </div>
+              <div class="fp-grid3" v-if="plan.ventilation.fqv_table">
+                <div class="fp-field" title="Height of the zone, EN 12831 Table B.8">
+                  <label>Zone height</label>
+                  <select v-model="plan.ventilation.zone_height" @change="commit">
+                    <option value="5">Up to 5 m</option>
+                    <option value="10">5 to 10 m</option>
+                    <option value="20">10 to 20 m</option>
+                    <option value="more">Over 20 m</option>
+                  </select>
+                </div>
+                <div class="fp-field" v-if="plan.ventilation.ffac!=12" title="Shielding of the building by surrounding buildings or trees, EN 12831 Table B.8">
+                  <label>Shielding</label>
+                  <select v-model="plan.ventilation.shielding" @change="commit" :disabled="plan.ventilation.above_50m">
+                    <option value="intensive">Intensive</option>
+                    <option value="normal">Normal</option>
+                    <option value="none">None</option>
+                  </select>
+                </div>
+                <div class="fp-field" v-if="plan.ventilation.ffac!=12" title="EN 12831 Table B.8: with more than one exposed facade, a zone more than 50 m above ground level uses its own row, without shielding">
+                  <label>Over 50 m above ground</label>
+                  <div class="fp-row"><label class="fp-check"><input type="checkbox" v-model="plan.ventilation.above_50m" @change="commit"> yes</label></div>
                 </div>
               </div>
               <div class="fp-field" title="EN 12831 gives a higher room value (wind facing rooms, formula 17) and a lower zone value (whole building average, formula 16). The building heat load, annual demand, emitter sizing and the flow temperature needed always use the zone value; the room value is shown for each room on its own.">
@@ -1016,6 +1049,7 @@
           <p class="fp-warn" v-if="calc.house.vent.uncorrected">The test result is used without its test envelope area, so only part of the measured leakage may be counted. Enter the area from the test report in Building.</p>
           <table class="fp-table">
             <tr v-if="calc.house.vent.q50_test!==null"><td>Test result <small class="fp-muted">q50 × test envelope</small></td><td class="num">{{ calc.house.vent.q50_test }} m³/h.m² × {{ calc.house.vent.test_envelope_area===null ? '?' : fmt(calc.house.vent.test_envelope_area,1)+' m²' }}</td></tr>
+            <tr v-if="calc.house.vent.small_openings_50>0"><td>Small openings sealed in test <small class="fp-muted">formula 32</small></td><td class="num">+{{ fmt(calc.house.vent.small_openings_50) }} m³/h</td></tr>
             <tr><td>Total leakage at 50 Pa</td><td class="num">{{ fmt(calc.house.vent.leak50) }} m³/h</td></tr>
             <tr><td>Leakage envelope area</td><td class="num">{{ fmt(calc.house.vent.envelope_area,1) }} m²</td></tr>
             <tr><td>Air permeability used <small class="fp-muted" v-if="calc.house.vent.correction!==null">×{{ fmt(calc.house.vent.correction,2) }} the test result</small></td><td class="num">{{ fmt(calc.house.vent.q_env50,2) }} m³/h.m² @ 50 Pa</td></tr>

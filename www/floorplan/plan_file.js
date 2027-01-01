@@ -346,7 +346,8 @@ var plan_file = (function() {
         return {
             test_q50: v.q50_test,                         // m3/h.m2 at 50 Pa, as on the test report
             test_envelope_m2: v.test_envelope_area,       // envelope area of the test, null if not entered
-            leakage_50Pa_m3h: r(v.leak50, 0),             // total leakage through the envelope at 50 Pa
+            small_openings_50Pa_m3h: r(v.small_openings_50, 0), // small openings sealed during the test, formula 32
+            leakage_50Pa_m3h: r(v.leak50, 0),             // total leakage through the envelope at 50 Pa, small openings included
             envelope_m2: r(v.envelope_area, 1),           // leakage envelope here
             q50_used: r(v.q_env50, 2),
             corrected: v.correction!==null,
@@ -365,8 +366,8 @@ var plan_file = (function() {
         var ap = x.conditions.air_permeability;
         if (ap && ap.test_q50!==null) {
             out.push("  air permeability "+(ap.corrected
-                ? "q50 "+ap.test_q50+" x "+ap.test_envelope_m2+" m2 test envelope = "+dp(ap.leakage_50Pa_m3h,0)+" m3/h at 50 Pa, over "+dp(ap.envelope_m2,1)+" m2 here = "+dp(ap.q50_used,2)+" m3/h.m2"
-                : "q50 "+ap.test_q50+" m3/h.m2 used uncorrected, over "+dp(ap.envelope_m2,1)+" m2: no test envelope area"));
+                ? "q50 "+ap.test_q50+" x "+ap.test_envelope_m2+" m2 test envelope"+(ap.small_openings_50Pa_m3h>0 ? " + "+ap.small_openings_50Pa_m3h+" m3/h small openings" : "")+" = "+dp(ap.leakage_50Pa_m3h,0)+" m3/h at 50 Pa, over "+dp(ap.envelope_m2,1)+" m2 here = "+dp(ap.q50_used,2)+" m3/h.m2"
+                : "q50 "+ap.test_q50+" m3/h.m2 used uncorrected"+(ap.small_openings_50Pa_m3h>0 ? " (+ "+ap.small_openings_50Pa_m3h+" m3/h small openings)" : "")+", over "+dp(ap.envelope_m2,1)+" m2: no test envelope area"));
         }
         out.push("Space heating     "+dp(b.space_heating_kWh,0)+" kWh/yr at "+dp(x.conditions.degree_days,0)+" degree days");
         if (h) {

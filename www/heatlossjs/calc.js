@@ -380,6 +380,11 @@ function ventilation_defaults(cfg) {
     var defaults = {
         q50: null,                 // m3/h.m2 @ 50 Pa, air permeability test result (required)
         test_envelope_area: 0,     // m2, envelope area used in the test (0: same as the envelope area here, no correction)
+        small_openings_area: 0,    // cm2, small openings sealed during the test, e.g. letterbox, cat flap (formula 32)
+        fqv_table: true,           // fqv from Table B.8 (shielding, zone height, exposed facades), false: fqv entered
+        shielding: "normal",       // Table B.8: "intensive", "normal" or "none"
+        zone_height: "10",         // Table B.8 zone height band: "5" up to 5 m, "10" 5-10 m, "20" 10-20 m, "more" over 20 m
+        above_50m: false,          // Table B.8: zone more than 50 m above ground level
         fqv: 0.05,                 // volume flow ratio, Table B.8
         ffac: 8,                   // adjustment for the number of exposed facades: 12 for 1, 8 for more than 1
         fdir: 2,                   // orientation factor, B.2.14
@@ -388,9 +393,13 @@ function ventilation_defaults(cfg) {
                                    // (formula 37), 0 for none. Lower than rated if frost protection or defrost reduces or bypasses it
         envelope: { external: true, ground: true, unheated: true }  // boundaries that make up the leakage envelope
     };
+    // Files from before the Table B.8 lookup: a saved fqv other than 0.05 was entered, keep it.
+    // 0.05 is the table value for the default shielding and zone height, with 1 or more exposed facades.
+    if (v.fqv_table===undefined) v.fqv_table = v.fqv===undefined || v.fqv===null || 1*v.fqv==0.05;
     for (var z in defaults) {
         if (v[z]==undefined) v[z] = JSON.parse(JSON.stringify(defaults[z]));
     }
+    if (v.fqv_table) v.fqv = ventilation_fqv_table_B8(v);
     // Leakage envelope (6.3.3.6): surfaces to external air and to unheated spaces, and floors to the ground
     // when the air test included them. Not surfaces to neighbouring heated buildings.
     // Only new files get unheated by default: older files often entered party walls as unheated,
@@ -404,6 +413,29 @@ function ventilation_defaults(cfg) {
         if (room.qv_comb==undefined) room.qv_comb = 0; // combustion air flow, e.g open fire (m3/h)
         if (room.qv_sup==undefined) room.qv_sup = 0;   // mechanical supply air flow, e.g MVHR (m3/h)
     }
+}
+
+// =========================================
+// EN 12831-1:2017 Table B.8: volume flow ratio fqv,z, default values
+// From the number of exposed facades (ffac 12: one, Table B.9), the height of the zone above
+// ground level (over 50 m), the shielding and the zone height band.
+// =========================================
+function ventilation_fqv_table_B8(v) {
+    var band = { "5": 0, "10": 1, "20": 2, "more": 3 }[v.zone_height];
+    if (band===undefined) band = 1;
+    var row;
+    if (1*v.ffac==12) {
+        row = [0.03, 0.05, 0.08, 0.11];
+    } else if (v.above_50m) {
+        row = [0.09, 0.09, 0.09, 0.11];
+    } else {
+        row = {
+            intensive: [0.03, 0.05, 0.08, 0.11],
+            normal:    [0.05, 0.05, 0.08, 0.11],
+            none:      [0.07, 0.07, 0.08, 0.11]
+        }[v.shielding] || [0.05, 0.05, 0.08, 0.11];
+    }
+    return row[band];
 }
 
 // =========================================
@@ -452,13 +484,17 @@ function ventilation_en12831() {
     // spread over the envelope here. Used unchanged, the q50 counts only part of the measured leakage.
     // Without a test result there is no infiltration, only the minimum air flows: flagged as missing_q50.
     // A test result without the test envelope area is used unchanged and flagged as uncorrected.
+    // Formula 32: small openings sealed during the test add 2 m3/h at 50 Pa for each cm2 of opening,
+    // added to the measured total leakage before it is spread over the envelope here (formula 31).
     var missing_q50 = !(1*v.q50>0);
     var q_env50 = missing_q50 ? 0 : 1*v.q50;
     var test_area = 1*v.test_envelope_area>0 ? 1*v.test_envelope_area : 0;
     var corrected = !missing_q50 && test_area>0 && A_env_z>0;
     if (corrected) q_env50 = q_env50 * test_area / A_env_z;
+    var small_open_50 = missing_q50 ? 0 : 2 * Math.max(1*v.small_openings_area || 0, 0);
+    if (small_open_50>0 && A_env_z>0) q_env50 += small_open_50 / A_env_z;
 
-    var fqv_z = 1*v.fqv;
+    var fqv_z = v.fqv_table ? ventilation_fqv_table_B8(v) : 1*v.fqv;
     var ffac_z = 1*v.ffac;
     var fdir_z = 1*v.fdir;
 
@@ -599,12 +635,14 @@ function ventilation_en12831() {
         uncorrected: !missing_q50 && !corrected,   // test result used without the test envelope correction
         q50_test: missing_q50 ? null : 1*v.q50,     // as on the test report
         test_envelope_area: test_area>0 ? test_area : null,
-        leak50: q_env50 * A_env_z,                  // total leakage through the envelope at 50 Pa (m3/h)
+        leak50: q_env50 * A_env_z,                  // total leakage through the envelope at 50 Pa (m3/h), small openings included
+        small_openings_50: small_open_50,           // small openings sealed during the test, at 50 Pa (m3/h), formula 32
         correction: corrected ? q_env50 / v.q50 : null,
         envelope_area: A_env_z,
         q_env50: q_env50,
         n50: V_z>0 ? q_env50 * A_env_z / V_z : 0,
         fi_z: fi_z,
+        fqv: fqv_z,
         fe_z: fe_z,
         qv_ATD_design_z: qv_ATD_design_z,
         qv_env_z: qv_env_z,

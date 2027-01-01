@@ -156,12 +156,12 @@
             <tr>
               <td colspan="2" class="unit">The test measures the total leakage of the building: q50 is that total divided by the envelope area of the test, which often includes party walls and the ground floor. The total is kept and spread over the leakage envelope here.</td>
             </tr>
+            <tr>
+              <td title="Small openings sealed for the test, e.g. a letterbox or cat flap (EN 12831-1 formula 32): each cm2 adds 2 m3/h at 50 Pa to the measured leakage. 0 if nothing was sealed.">Small openings sealed in test</td>
+              <td><input style="width: 60px" type="text" v-model.number="ventilation.small_openings_area" @change="update" @focus="focus" /><span class="unit">cm2, formula 32</span></td>
+            </tr>
             <tr v-if="house.vent && house.vent.uncorrected">
               <td colspan="2" style="color:#c00">Enter the envelope area of the test. Without it q50 is applied to the {{ toFixed(house.vent.envelope_area, 1) }} m2 leakage envelope here: if the test envelope was larger, only part of the measured leakage is counted and the ventilation heat loss is too low, often by half or more in a terrace or flat.</td>
-            </tr>
-            <tr>
-              <td>Volume flow ratio f<sub>qv</sub> (Table B.8)</td>
-              <td><input style="width: 60px" type="text" v-model.number="ventilation.fqv" @change="update" @focus="focus" /></td>
             </tr>
             <tr>
               <td>Number of exposed facades</td>
@@ -169,6 +169,42 @@
                 <select v-model.number="ventilation.ffac" @change="update" @focus="focus">
                   <option :value="12">1</option>
                   <option :value="8">More than 1</option>
+                </select>
+              </td>
+            </tr>
+            <tr>
+              <td>Volume flow ratio f<sub>qv</sub></td>
+              <td>
+                <select v-model="ventilation.fqv_table" @change="update" @focus="focus">
+                  <option :value="true">From Table B.8</option>
+                  <option :value="false">Entered</option>
+                </select>
+                <input v-if="!ventilation.fqv_table" style="width: 60px" type="text" v-model.number="ventilation.fqv" @change="update" @focus="focus" />
+                <span v-else-if="house.vent" class="unit">{{ house.vent.fqv }}</span>
+              </td>
+            </tr>
+            <tr v-if="ventilation.fqv_table">
+              <td title="Height of the zone, Table B.8">Zone height</td>
+              <td>
+                <select v-model="ventilation.zone_height" @change="update" @focus="focus">
+                  <option value="5">Up to 5 m</option>
+                  <option value="10">5 to 10 m</option>
+                  <option value="20">10 to 20 m</option>
+                  <option value="more">Over 20 m</option>
+                </select>
+              </td>
+            </tr>
+            <tr v-if="ventilation.fqv_table && ventilation.ffac!=12">
+              <td title="Table B.8: with more than one exposed facade, a zone more than 50 m above ground level uses its own row, without shielding">Zone more than 50 m above ground</td>
+              <td><input type="checkbox" v-model="ventilation.above_50m" @change="update" /></td>
+            </tr>
+            <tr v-if="ventilation.fqv_table && ventilation.ffac!=12 && !ventilation.above_50m">
+              <td title="Shielding of the building by surrounding buildings or trees, Table B.8">Shielding</td>
+              <td>
+                <select v-model="ventilation.shielding" @change="update" @focus="focus">
+                  <option value="intensive">Intensive</option>
+                  <option value="normal">Normal</option>
+                  <option value="none">None</option>
                 </select>
               </td>
             </tr>
@@ -202,6 +238,7 @@
         <div style="width: 50%; float: right;" v-if="house.vent">
           <table>
             <tr v-if="house.vent.q50_test!==null"><td>Test result</td><td style="width:140px">{{ house.vent.q50_test }} <span class="unit">m3/h.m2</span> × {{ house.vent.test_envelope_area===null ? '?' : toFixed(house.vent.test_envelope_area, 1) }} <span class="unit">m2</span></td></tr>
+            <tr v-if="house.vent.small_openings_50>0"><td>Small openings sealed in test</td><td style="width:140px">+{{ toFixed(house.vent.small_openings_50, 0) }} <span class="unit">m3/h @ 50Pa</span></td></tr>
             <tr><td>Total leakage at 50Pa</td><td style="width:140px">{{ toFixed(house.vent.leak50, 0) }} <span class="unit">m3/h</span></td></tr>
             <tr><td>Envelope area</td><td style="width:140px">{{ toFixed(house.vent.envelope_area, 1) }} <span class="unit">m2</span></td></tr>
             <tr><td>Air permeability used</td><td>{{ toFixed(house.vent.q_env50, 2) }} <span class="unit">m3/h.m2 @ 50Pa</span><span class="unit" v-if="house.vent.correction!==null"> (×{{ toFixed(house.vent.correction, 2) }})</span></td></tr>
