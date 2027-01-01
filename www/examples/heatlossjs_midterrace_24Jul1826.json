@@ -6,7 +6,8 @@
   "T": {
     "external": -1.4,
     "ground": 10.6,
-    "unheated": 18
+    "unheated": 18,
+    "neighbour": 18
   },
   "element_type": {
     "Floor:Ground": {
@@ -55,7 +56,7 @@
         },
         {
           "id": 1,
-          "boundary": "unheated",
+          "boundary": "neighbour",
           "temperature": 18,
           "deltaT": 2,
           "heat": 51.84,
@@ -204,7 +205,7 @@
         },
         {
           "id": 13,
-          "boundary": "unheated",
+          "boundary": "neighbour",
           "temperature": 18,
           "deltaT": 1,
           "heat": 25.92,
@@ -301,7 +302,7 @@
         },
         {
           "id": 20,
-          "boundary": "unheated",
+          "boundary": "neighbour",
           "temperature": 18,
           "deltaT": 1,
           "heat": 10.799999999999999,
@@ -375,7 +376,7 @@
         },
         {
           "id": 26,
-          "boundary": "unheated",
+          "boundary": "neighbour",
           "temperature": 18,
           "deltaT": 1,
           "heat": 12.600000000000001,
@@ -472,7 +473,7 @@
         },
         {
           "id": 33,
-          "boundary": "unheated",
+          "boundary": "neighbour",
           "temperature": 18,
           "deltaT": 1,
           "heat": 11.52,
@@ -585,7 +586,7 @@
         },
         {
           "id": 40,
-          "boundary": "unheated",
+          "boundary": "neighbour",
           "temperature": 18,
           "deltaT": 1,
           "heat": 7.92,
@@ -682,7 +683,7 @@
         },
         {
           "id": 44,
-          "boundary": "unheated",
+          "boundary": "neighbour",
           "temperature": 18,
           "deltaT": 1,
           "heat": 15.84,
@@ -772,7 +773,7 @@
         },
         {
           "id": 48,
-          "boundary": "unheated",
+          "boundary": "neighbour",
           "temperature": 18,
           "deltaT": 1,
           "heat": 11.879999999999999,
